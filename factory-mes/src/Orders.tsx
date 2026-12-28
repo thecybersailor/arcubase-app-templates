@@ -1,0 +1,758 @@
+import { Label } from "./components/ui/label";
+import { Input } from "./components/ui/input";
+import { SelectField, Choice } from "./components/select-field";
+import { DateField } from "./components/date-field";
+import { Checkbox } from "./components/ui/checkbox";
+import { Button } from "./components/ui/button";
+import { Badge } from "./components/ui/badge";
+import { useAsk } from "./Dialogs";
+import { useState } from "react";
+import {
+  Flag,
+  Plus,
+  Upload,
+  Printer,
+  ArrowLeft,
+  Filter,
+  Clock3,
+} from "lucide-react";
+import RouteEditor, { type Step } from "./RouteEditor";
+import type { Props, Doc } from "./types";
+import {
+  byId,
+  ops,
+  person,
+  late,
+  pct,
+  date,
+  time,
+  labels,
+  has,
+  Table,
+  Status,
+  Ring,
+  Find,
+  Modal,
+  Empty,
+  csv,
+  type Operation,
+  type Order,
+} from "./ui";
+import { TaskActions } from "./Tasks";
+import { ReportLogs } from "./Reports";
+
+function Create(p: Props & { close: () => void }) {
+  const { data: d, run, go } = p;
+  const products = d.items.filter((i) => i.active && i.supplyType !== "buy");
+  const [itemId, setItem] = useState<string>(products[0]?._id ?? ""),
+    [qty, setQty] = useState("1");
+  const [steps, setSteps] = useState<Step[]>([]),
+    [saveTemplate, save] = useState(false);
+  const [saving, busy] = useState(false);
+  return (
+    <Modal title="创建工单" close={p.close}>
+      <form
+        className="stack"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (saving) return;
+          const f = new FormData(e.currentTarget);
+          const val = (k: string) => String(f.get(k) ?? "").trim();
+          busy(true);
+          try {
+            const result = await run("createOrder", {
+              itemId,
+              planQty: qty,
+              steps,
+              urgent: f.has("urgent"),
+              priority: +val("priority"),
+              no: val("no") || undefined,
+              remark: val("remark") || undefined,
+              templateName: val("templateName") || undefined,
+              planEnd: time(val("end")),
+            });
+            p.close();
+            if (result.id) go("/production/work-orders/" + result.id);
+          } catch {
+            /* The application displays the server error. */
+          } finally {
+            busy(false);
+          }
+        }}
+      >
+        <div className="fields">
+          <Label>
+            工单编号
+            <Input name="no" placeholder="留空自动生成" />
+          </Label>
+          <Label>
+            产品
+            <SelectField
+              required
+              value={itemId}
+              onValueChange={(next) => {
+                setItem(next);
+                setSteps([]);
+              }}
+            >
+              {products.map((x) => (
+                <Choice key={x._id} value={x._id}>
+                  {x.code} · {x.name}
+                </Choice>
+              ))}
+            </SelectField>
+          </Label>
+          <Label>
+            计划数
+            <Input
+              type="number"
+              step="any"
+              min="0"
+              required
+              value={qty}
+              onChange={(e) => setQty(e.target.value)}
+            />
+          </Label>
+          <Label>
+            计划结束时间
+            <DateField type="datetime-local" name="end" />
+          </Label>
+          <Label>
+            优先级
+            <Input
+              name="priority"
+              type="number"
+              min="1"
+              max="10"
+              required
+              defaultValue="5"
+            />
+          </Label>
+          <Label className="inline-check">
+            <Checkbox name="urgent" />
+            加急工单
+          </Label>
+        </div>
+        <RouteEditor
+          data={d}
+          itemId={itemId}
+          planQty={qty}
+          steps={steps}
+          onChange={setSteps}
+        />
+        <div className="fields">
+          <div>
+            <Label className="inline-check">
+              <Checkbox
+                checked={saveTemplate}
+                onCheckedChange={(next) => save(next === true)}
+              />
+              保存为模板
+            </Label>
+            {saveTemplate && (
+              <Input
+                required
+                name="templateName"
+                placeholder="输入新模板名称"
+              />
+            )}
+          </div>
+          <Label>
+            备注
+            <Input name="remark" />
+          </Label>
+        </div>
+        <div className="toolbar right">
+          <Button variant="outline" type="button" onClick={p.close}>
+            取消
+          </Button>
+          <Button
+            variant="default"
+            className="primary"
+            disabled={!steps.length || saving}
+          >
+            确认创建
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function ImportOrders({ run, data: d, close }: Props & { close: () => void }) {
+  const [error, setError] = useState(""),
+    [file, setFile] = useState<File>();
+  const header = ["工单编号", "产品编号", "计划数"];
+  return (
+    <Modal title="批量导入工单" close={close}>
+      <form
+        className="stack"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!file) return;
+          try {
+            if (file.size > 10 * 1024 * 1024) throw Error("文件超出 10MB");
+            const [first, ...rows] = (await file.text())
+              .trim()
+              .split(/\r?\n/)
+              .map((line) =>
+                line.split(",").map((x) => x.trim().replace(/^"|"$/g, "")),
+              );
+            if (first.join() !== header.join() || !rows.length)
+              throw Error("请按模板填写并上传 CSV");
+            const orders = rows.map(([no, code, planQty], i) => {
+              const product = d.items.find((x) => x.code === code);
+              if (!product || !no || !planQty)
+                throw Error("第 " + (i + 2) + " 行产品不存在或缺少必填字段");
+              return { no, itemId: product._id, planQty };
+            });
+            await run("createOrder", { orders });
+            close();
+          } catch (err) {
+            setError(String(err));
+          }
+        }}
+      >
+        <p>按工单编号、产品编号、计划数三列导入，产品需已设置默认工艺路线。</p>
+        <Button
+          variant="outline"
+          type="button"
+          onClick={() => csv("导入工单模板", [header])}
+        >
+          下载 CSV 模板
+        </Button>
+        <Input
+          type="file"
+          required
+          accept=".csv"
+          onChange={(e) => setFile(e.target.files?.[0])}
+        />
+        {error && <p className="danger">{error}</p>}
+        <Button variant="default" className="primary">
+          确认导入
+        </Button>
+      </form>
+    </Modal>
+  );
+}
+const verbs: Record<string, string> = {
+  release: "下发",
+  finish: "结束",
+  withdraw: "撤回",
+  cancel: "取消工单",
+  deleteOrder: "删除",
+  urgent: "切换加急",
+};
+function Detail(p: Props & { o: Order; mobile: boolean }) {
+  const ask = useAsk();
+  const { o, data: d, go, mobile, run } = p;
+  const item = byId(d.items, o.itemId),
+    stages = ops(d, o._id),
+    logs = d.reportLogs.filter((l) => l.workOrderId === o._id);
+  const [tab, setTab] = useState("生产进度");
+  const bom: { lines: Doc<"bomLines">[]; baseQty: string } = JSON.parse(
+    o.bomSnapshot || '{"lines":[],"baseQty":"1"}',
+  );
+  const buttons =
+    o.status === "notStarted"
+      ? ["release", "urgent", "cancel", "deleteOrder"]
+      : o.status === "running"
+        ? ["urgent", "withdraw", "finish", "cancel"]
+        : [];
+  const actions = (s: Operation) => <TaskActions {...p} op={s} />;
+  return (
+    <div className="stack">
+      <div className="panel stack">
+        <div className="toolbar apart">
+          <div className="toolbar">
+            {!mobile && (
+              <Button
+                variant="outline"
+                className="icon-btn"
+                aria-label="返回工单"
+                onClick={() => go("/production/work-orders")}
+              >
+                <ArrowLeft />
+              </Button>
+            )}
+            <h2>{o.no}</h2>
+            <Status value={o.status} />
+            {o.urgent && <Badge className="badge red">加急</Badge>}
+          </div>
+          {!mobile && (
+            <Button variant="outline" onClick={() => go("/print/" + o._id)}>
+              <Printer />
+              打印流转卡
+            </Button>
+          )}
+        </div>
+        <div className="order-info">
+          <div>
+            <small>产品信息</small>
+            {item?.code} · {item?.name} {item?.spec}
+          </div>
+          <div>
+            <small>完工数 / 计划数</small>
+            {o.finishedQty} / {o.planQty} {item?.unit}
+          </div>
+          <div className={late(o) ? "danger" : ""}>
+            <small>计划结束时间</small>
+            {date(o.planEnd)}
+          </div>
+          <div>
+            <small>优先级</small>
+            {o.priority}
+          </div>
+        </div>
+        {o.remark && <p>{o.remark}</p>}
+        <div className="toolbar">
+          {buttons
+            .filter(
+              (a) =>
+                has(d, "planner") ||
+                (["urgent", "finish", "release"].includes(a) &&
+                  has(d, "supervisor")),
+            )
+            .map((a) => (
+              <Button
+                variant="outline"
+                key={a}
+                className={a === "release" ? "primary" : ""}
+                onClick={async () => {
+                  if (
+                    a !== "urgent" &&
+                    !(await ask("确认" + verbs[a] + " " + o.no + "？"))
+                  )
+                    return;
+                  await run(a, { workOrderId: o._id })
+                    .then(() => {
+                      if (a === "deleteOrder") go("/production/work-orders");
+                    })
+                    .catch(() => {});
+                }}
+              >
+                {a === "urgent" ? (o.urgent ? "取消加急" : "加急") : verbs[a]}
+              </Button>
+            ))}
+        </div>
+      </div>
+      <div className="panel stack">
+        <div className="tabs">
+          {["生产进度", "用料清单", "报工记录", "生产履历"].map((t) => (
+            <Button
+              variant="outline"
+              aria-pressed={t === tab}
+              key={t}
+              className={t === tab ? "active" : ""}
+              onClick={() => setTab(t)}
+            >
+              {t}
+            </Button>
+          ))}
+        </div>
+        {tab === "生产进度" &&
+          (mobile ? (
+            <div className="stack">
+              {stages.map((s) => (
+                <div className="ticket" key={s._id}>
+                  <div className="toolbar apart">
+                    <h3>
+                      {s.seq}. {s.processName}
+                    </h3>
+                    <Status value={s.status} />
+                    <Ring rate={pct(s.goodQty, s.planQty)} />
+                  </div>
+                  <p>
+                    计划 {s.planQty}　良品 {s.goodQty}　不良 {s.defectQty}
+                  </p>
+                  <p>
+                    {byId(d.lines, s.lineId)?.name ?? "待定机台"} ·{" "}
+                    {s.assigneeMemberIds
+                      .map((id) => person(d, id))
+                      .join("、") || "未分配"}
+                  </p>
+                  {actions(s)}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <Table
+              title="工序任务"
+              rows={stages}
+              cols={[
+                ["工序", (s) => s.seq + " · " + s.processName],
+                [
+                  "状态",
+                  (s) => <Status value={s.status} />,
+                  (s) => labels[s.status],
+                ],
+                ["计划数", (s) => s.planQty],
+                ["良品数", (s) => s.goodQty],
+                ["不良数", (s) => s.defectQty],
+                [
+                  "分配人",
+                  (s) =>
+                    s.assigneeMemberIds.map((id) => person(d, id)).join("、") ||
+                    "未分配",
+                ],
+                ["机台", (s) => byId(d.lines, s.lineId)?.name],
+                [
+                  "计划时间",
+                  (s) => date(s.planStart) + " ~ " + date(s.planEnd),
+                ],
+                ["工序码", (s) => s.qrCode],
+                ["操作", actions],
+              ]}
+            />
+          ))}
+        {tab === "用料清单" && (
+          <Table
+            title="用料清单"
+            rows={bom.lines}
+            cols={[
+              ["物料", (l) => byId(d.items, l.componentItemId)?.name],
+              ["基准数量", () => bom.baseQty],
+              ["用量", (l) => l.qtyPer],
+              ["损耗率", (l) => Number(l.scrapRate) * 100 + "%"],
+              [
+                "领料方式",
+                (l) => (l.issueMethod === "pick" ? "手工领料" : "报工扣料"),
+              ],
+            ]}
+          />
+        )}
+        {tab === "报工记录" && <ReportLogs {...p} logs={logs} />}
+        {tab === "生产履历" && (
+          <ol className="timeline">
+            {[
+              [o.createdAt, "创建工单"],
+              [o.actualStart, "下发工单"],
+              [o.actualEnd, labels[o.status]],
+              ...d.operationAssignments
+                .filter((a) => stages.some((s) => s._id === a.operationId))
+                .map((a) => [
+                  a.assignedAt,
+                  person(d, a.memberId) +
+                    (a.claimed ? " 领取 " : " 获派 ") +
+                    byId(stages, a.operationId)?.processName,
+                ]),
+              ...d.workSessions
+                .filter((a) => stages.some((s) => s._id === a.operationId))
+                .map((a) => [
+                  a.startedAt,
+                  person(d, a.memberId) +
+                    " 开工 · " +
+                    byId(stages, a.operationId)?.processName,
+                ]),
+              ...logs.map((l) => [
+                l.createdAt,
+                person(d, l.memberId) +
+                  " · " +
+                  byId(stages, l.operationId)?.processName +
+                  " 良品 " +
+                  l.goodQty +
+                  "，不良 " +
+                  l.defectQty +
+                  (l.reversed ? "（已冲销）" : ""),
+              ]),
+            ]
+              .filter((a) => a[0])
+              .sort((a, b) => Number(b[0]) - Number(a[0]))
+              .map(([t, msg], i) => (
+                <li key={i}>
+                  <time>{date(Number(t))}</time>
+                  {msg}
+                </li>
+              ))}
+          </ol>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function Orders(p: Props) {
+  const ask = useAsk();
+  const { data: d, path, go, run } = p;
+  const mobile = path.startsWith("/m/"),
+    base = mobile ? "/m/work-orders" : "/production/work-orders";
+  const [tab, setTab] = useState("全部工单"),
+    [status, setStatus] = useState(""),
+    [q, search] = useState(""),
+    [sort, setSort] = useState("最新创建"),
+    [show, setShow] = useState(""),
+    [selected, select] = useState<string[]>([]),
+    [over, filter] = useState(false);
+  const detail = byId(d.workOrders, path.split("/")[3]);
+  if (detail) return <Detail {...p} o={detail} mobile={mobile} />;
+  const item = (o: Order) => byId(d.items, o.itemId);
+  const all = d.workOrders.filter(
+    (o) =>
+      (tab === "全部工单" ||
+        (tab === "加急单" ? o.urgent : o.status === "running")) &&
+      (!over || late(o)) &&
+      [o.no, item(o)?.code, item(o)?.name].some((s) =>
+        s?.toLowerCase().includes(q.toLowerCase()),
+      ),
+  );
+  const rows = all
+    .filter((o) => !status || o.status === status)
+    .sort((a, b) =>
+      sort === "最新创建"
+        ? b.createdAt - a.createdAt
+        : sort === "优先级"
+          ? b.priority - a.priority
+          : (a.planEnd ?? Infinity) - (b.planEnd ?? Infinity),
+    );
+  const view = (o: Order) => go(base + "/" + o._id);
+  const progress = (o: Order) => (
+    <div className="steps">
+      {ops(d, o._id).map((s) => (
+        <Button
+          variant="outline"
+          key={s._id}
+          title={s.processName + " · " + s.goodQty + "/" + s.planQty}
+          onClick={() =>
+            go(mobile ? base + "/" + o._id : "/production/reports/" + s._id)
+          }
+        >
+          <Ring rate={pct(s.goodQty, s.planQty)} />
+          <small>{s.processName}</small>
+        </Button>
+      ))}
+    </div>
+  );
+  const code = (o: Order) => (
+    <Button variant="outline" className="link" onClick={() => view(o)}>
+      {o.urgent && <Flag size={13} className="danger" fill="currentColor" />}
+      {o.no}
+    </Button>
+  );
+  const planner = has(d, "planner");
+  const toolbar = (
+    <>
+      {planner && (
+        <>
+          <Button
+            variant="default"
+            className="primary"
+            onClick={() => setShow("create")}
+          >
+            <Plus />
+            创建工单
+          </Button>
+          <Button variant="outline" onClick={() => setShow("import")}>
+            <Upload />
+            导入
+          </Button>
+        </>
+      )}
+      {!!selected.length && (
+        <>
+          <Button
+            variant="outline"
+            onClick={() => go("/print/" + selected.join(","))}
+          >
+            <Printer />
+            批量打印 ({selected.length})
+          </Button>
+          {planner && (
+            <SelectField
+              aria-label="批量操作"
+              value=""
+              onValueChange={async (next) => {
+                const key = next;
+                if (
+                  key &&
+                  (await ask(
+                    "确认对 " +
+                      selected.length +
+                      " 张工单执行" +
+                      verbs[key] +
+                      "？",
+                  ))
+                ) {
+                  await run(key, { workOrderIds: selected })
+                    .then(() => select([]))
+                    .catch(() => {});
+                }
+              }}
+            >
+              <Choice value="">批量操作</Choice>
+              {Object.entries(verbs).map(([k, v]) => (
+                <Choice value={k} key={k}>
+                  {v}
+                </Choice>
+              ))}
+            </SelectField>
+          )}
+        </>
+      )}
+    </>
+  );
+  return (
+    <div className={mobile ? "mobile-orders stack" : "panel stack order-list"}>
+      {show === "create" && <Create {...p} close={() => setShow("")} />}
+      {show === "import" && <ImportOrders {...p} close={() => setShow("")} />}
+      {!mobile && (
+        <div className="tabs">
+          {["全部工单", "执行工单", "加急单"].map((t) => (
+            <Button
+              variant="outline"
+              aria-pressed={tab === t}
+              className={tab === t ? "active" : ""}
+              key={t}
+              onClick={() => {
+                setTab(t);
+                setStatus("");
+                select([]);
+              }}
+            >
+              {t}
+            </Button>
+          ))}
+        </div>
+      )}
+      <div className="toolbar apart">
+        <div className="pills">
+          {["", "notStarted", "running", "finished", "cancelled"].map((st) => (
+            <Button
+              variant="outline"
+              aria-pressed={st === status}
+              key={st}
+              className={st === status ? "active" : ""}
+              onClick={() => {
+                setStatus(st);
+                select([]);
+              }}
+            >
+              {labels[st] ?? "全部"}{" "}
+              <b>{all.filter((o) => !st || o.status === st).length}</b>
+            </Button>
+          ))}
+        </div>
+        <div className="toolbar">
+          <Find
+            value={q}
+            set={(v) => {
+              search(v);
+              select([]);
+            }}
+          />
+          <Button
+            variant="outline"
+            className={over ? "primary" : ""}
+            onClick={() => {
+              filter(!over);
+              select([]);
+            }}
+          >
+            <Filter />
+            逾期
+          </Button>
+          <SelectField
+            aria-label="排序"
+            value={sort}
+            onValueChange={(next) => setSort(next)}
+          >
+            {["最新创建", "优先级", "计划结束时间"].map((x) => (
+              <Choice key={x} value={x}>
+                {x}
+              </Choice>
+            ))}
+          </SelectField>
+        </div>
+      </div>
+      {mobile ? (
+        <>
+          {!rows.length && <Empty />}
+          {rows.map((o) => (
+            <article className="ticket" key={o._id}>
+              <div className="toolbar apart">
+                {code(o)}
+                <Status value={o.status} />
+              </div>
+              <h3>
+                {item(o)?.name} · {item(o)?.code}
+              </h3>
+              <p className={late(o) ? "danger" : ""}>
+                <Clock3 size={14} /> {date(o.planEnd)}　完成 {o.finishedQty}/
+                {o.planQty}
+              </p>
+              {progress(o)}
+            </article>
+          ))}
+        </>
+      ) : (
+        <Table
+          title="工单"
+          rows={rows}
+          chosen={selected}
+          select={select}
+          actions={toolbar}
+          cols={[
+            ["工单编号", code, (o) => o.no],
+            [
+              "产品名称",
+              (o) => (
+                <>
+                  <b>{item(o)?.name}</b>
+                  <small>
+                    {item(o)?.code} · {o.planQty} {item(o)?.unit}
+                  </small>
+                </>
+              ),
+              (o) => item(o)?.name ?? "",
+            ],
+            [
+              "计划结束时间",
+              (o) => (
+                <span className={late(o) ? "danger" : ""}>
+                  {date(o.planEnd)} {late(o) && "逾期"}
+                </span>
+              ),
+              (o) => date(o.planEnd),
+            ],
+            [
+              "状态",
+              (o) => <Status value={o.status} />,
+              (o) => labels[o.status],
+            ],
+            [
+              "工单进度",
+              progress,
+              (o) =>
+                ops(d, o._id)
+                  .map(
+                    (s) =>
+                      s.processName + " " + pct(s.goodQty, s.planQty) + "%",
+                  )
+                  .join(" / "),
+            ],
+            [
+              "操作",
+              (o) => (
+                <div className="toolbar">
+                  <Button
+                    variant="outline"
+                    className="link"
+                    onClick={() => view(o)}
+                  >
+                    查看
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="link"
+                    onClick={() => go("/print/" + o._id)}
+                  >
+                    打印
+                  </Button>
+                </div>
+              ),
+            ],
+          ]}
+        />
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,29 @@
+.mes.mes-dialog {
+  background: var(--background, #fff);
+  min-height: 0;
+  width: max-content;
+  max-width: min(94vw, 960px);
+  min-width: min(430px, 92vw);
+  max-height: 90dvh;
+  overflow: auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+.mes.mes-dialog:has(tr[draggable="true"]) {
+  width: min(96vw, 1140px);
+  max-width: 96vw;
+}
+.mes.mes-confirm {
+  width: min(430px, 92vw);
+}
+.mes-dialog .modal-head {
+  padding: 0 36px 16px 0;
+  border-bottom: 1px solid var(--border);
+}
+.mes-dialog .dialog-error {
+  position: sticky;
+  bottom: 0;
+  color: #ae3029;
+  background: #fff0ef;
+  border-radius: 7px;
+  padding: 10px;
+}

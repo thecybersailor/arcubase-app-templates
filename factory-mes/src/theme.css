@@ -1,0 +1,94 @@
+@import "tailwindcss" source(none);
+@import "tw-animate-css";
+@source "./";
+@source "../node_modules/@arcubase-packages/auth-react/dist";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --mes-blue: #1559ca;
+  --mes-orange: #f57a18;
+  --mes-orange-ink: #a94008;
+  --mes-orange-soft: #fff1e3;
+  --sidebar: hsl(0 0% 98%);
+  --sidebar-foreground: hsl(240 5.3% 26.1%);
+  --sidebar-primary: hsl(240 5.9% 10%);
+  --sidebar-primary-foreground: hsl(0 0% 98%);
+  --sidebar-accent: hsl(240 4.8% 95.9%);
+  --sidebar-accent-foreground: hsl(240 5.9% 10%);
+  --sidebar-border: hsl(220 13% 91%);
+  --sidebar-ring: hsl(217.2 91.2% 59.8%);
+}
+
+.dark {
+  --sidebar: hsl(240 5.9% 10%);
+  --sidebar-foreground: hsl(240 4.8% 95.9%);
+  --sidebar-primary: hsl(224.3 76.3% 48%);
+  --sidebar-primary-foreground: hsl(0 0% 100%);
+  --sidebar-accent: hsl(240 3.7% 15.9%);
+  --sidebar-accent-foreground: hsl(240 4.8% 95.9%);
+  --sidebar-border: hsl(240 3.7% 15.9%);
+  --sidebar-ring: hsl(217.2 91.2% 59.8%);
+}
+
+@theme inline {
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+@theme inline {
+  --color-background: #fff;
+  --color-foreground: #1c242b;
+  --color-primary: var(--mes-blue);
+  --color-primary-foreground: white;
+  --color-muted: #f5f7f8;
+  --color-muted-foreground: #64707b;
+  --color-border: #e1e6e9;
+  --color-input: #d9dfe3;
+  --color-accent: #eef5ff;
+  --color-accent-foreground: #102951;
+  --color-secondary: #eef2f4;
+  --color-secondary-foreground: #3b4750;
+  --color-destructive: #be3737;
+  --color-ring: var(--mes-blue);
+  --color-popover: white;
+  --color-popover-foreground: #202725;
+  --color-card: white;
+  --color-card-foreground: #1c242b;
+}
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground text-sm;
+  }
+  button:not(:disabled),
+  select {
+    cursor: pointer;
+  }
+  a:focus-visible {
+    outline: 2px solid var(--mes-blue);
+    outline-offset: 3px;
+  }
+}
+:root {
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  --sidebar: #f8f9fa;
+  --sidebar-accent: #eaf2ff;
+  --sidebar-accent-foreground: var(--mes-blue);
+  --sidebar-border: #e4e8eb;
+  --sidebar-foreground: #48545d;
+}
