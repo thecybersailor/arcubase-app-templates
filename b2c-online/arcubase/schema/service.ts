@@ -1,10 +1,18 @@
 import { defineTable } from "arcubase/server"
 import { v } from "arcubase/values"
+import { attachment } from "../lib/attachments.js"
 export const serviceTables = {
   supportTickets: defineTable({
     customerId: v.optional(v.id("customers")),
     orderId: v.optional(v.id("orders")),
     subject: v.string(),
+    productId: v.optional(v.id("products")),
+    returnId: v.optional(v.id("returns")),
+    claimId: v.optional(v.id("refundClaims")),
+    photo: v.optional(attachment),
+    staffUnread: v.optional(v.float64()),
+    customerUnread: v.optional(v.float64()),
+    messageVersion: v.optional(v.float64()),
     body: v.string(),
     status: v.union(v.literal("open"), v.literal("closed")),
   })
@@ -14,7 +22,8 @@ export const serviceTables = {
 
   ticketReplies: defineTable({
     ticketId: v.id("supportTickets"),
-    staffId: v.id("staffMembers"),
+    staffId: v.optional(v.id("staffMembers")),
+    photo: v.optional(attachment),
     requestKey: v.string(),
     body: v.string(),
     visibleToCustomer: v.boolean(),

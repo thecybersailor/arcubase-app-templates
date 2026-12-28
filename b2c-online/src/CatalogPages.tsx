@@ -1,3 +1,5 @@
+import { ArrowUp, ArrowDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -17,7 +19,7 @@ import {
 } from "./navigation";
 import {
   Action,
-  Badge,
+  decimal,
   DetailHeader,
   minor,
   Photo,
@@ -72,115 +74,95 @@ export function CatalogPage(ctx: Context & { page: Page; id: string }) {
   return (
     <div className="detail-page catalog-page">
       <DetailHeader parent={page} title={title} />
-      <div className="detail-grid">
-        <div className="detail-main">
-          <h1>{title}</h1>
-          {collection ? (
-            <Card className="card">
-              <h2>
-                {t("Collection items")} · {members.length}
-              </h2>
-              {!members.length && <p>{t("No products in this collection")}</p>}
-              <div className="gallery">
-                {members.map((p) => (
-                  <a key={p._id} href={productHref(p._id)}>
-                    <Photo product={p} />
-                    {p.title}
-                  </a>
-                ))}
-              </div>
-            </Card>
-          ) : discount ? (
-            <>
-              <Card className="card catalog-rule">
-                <h2>{t("Discount value")}</h2>
-                <span>
-                  {discount.rule.kind === "percentage"
-                    ? t("Percentage")
-                    : t("Fixed amount")}
-                </span>
-                <strong>
-                  {discount.rule.kind === "percentage"
-                    ? Number(discount.rule.basisPoints) / 100 + "%"
-                    : money(discount.rule.amountMinor)}
-                </strong>
-              </Card>
-              <Card className="card">
-                <h2>
-                  {t("Orders")} · {orders.length}
-                </h2>
-                {!orders.length && <p>{t("No orders have used this code.")}</p>}
-                {orders.map((o) => (
-                  <a
-                    key={o._id}
-                    className="catalog-order"
-                    href={orderHref(o._id)}
-                  >
-                    <strong>{o.number}</strong>
-                    <small>{date(o.placedAt)}</small>
-                    <span>{money(o.totalMinor)}</span>
-                  </a>
-                ))}
-              </Card>
-            </>
-          ) : null}
-        </div>
-        {collection || discount ? (
-          <aside className="detail-aside">
-            <div className="catalog-summary">
-              <h2>{t("Status")}</h2>
-              <Badge
-                label={
-                  discount
-                    ? t(discount.active ? "Enabled" : "Disabled")
-                    : undefined
-                }
-                text={
-                  collection
-                    ? collection.published
-                      ? "published"
-                      : "draft"
-                    : discount?.active
-                      ? "active"
-                      : "inactive"
-                }
-              />
-            </div>
-            <div className="catalog-summary">
-              <h2>{collection ? t("Products") : t("Orders")}</h2>
-              {collection ? members.length : orders.length}
-            </div>
-          </aside>
-        ) : null}
-      </div>
-      {id === "new" && <CreatePage {...ctx} key={page} />}
+      <h1>{title}</h1>
+      <CatalogEditor
+        {...ctx}
+        key={page + id}
+        existingCollection={collection}
+        discount={discount}
+        members={members.map((p) => p._id)}
+      />
+      {discount && (
+        <Card className="card">
+          <h2>
+            {t("Orders")} · {orders.length}
+          </h2>
+          {!orders.length && <p>{t("No orders have used this code.")}</p>}
+          {orders.map((o) => (
+            <a key={o._id} className="catalog-order" href={orderHref(o._id)}>
+              <strong>{o.number}</strong>
+              <small>{date(o.placedAt)}</small>
+              <span>{money(o.totalMinor, o.currency)}</span>
+            </a>
+          ))}
+        </Card>
+      )}
     </div>
   );
 }
 
-function CreatePage({ page, data, run, money }: Context & { page: Page }) {
+function CatalogEditor({
+  page,
+  data,
+  run,
+  money,
+  existingCollection,
+  discount,
+  members,
+}: Context & {
+  page: Page;
+  existingCollection?: Doc<"collections">;
+  discount?: Doc<"discounts">;
+  members: ProductId[];
+}) {
   const { t } = useI18n();
   const collection = page === "Collections";
-  const [name, setName] = useState("");
+  const initialName = existingCollection?.title ?? discount?.code ?? "";
+  const rule = discount?.rule;
+  const initialAmount = rule
+    ? decimal(rule.kind === "percentage" ? rule.basisPoints : rule.amountMinor)
+    : "";
+  const initialEnabled =
+    existingCollection?.published ?? discount?.active ?? true;
+  const [name, setName] = useState(initialName);
   const [query, setQuery] = useState("");
-  const [ids, setIds] = useState<ProductId[]>([]);
-  const [kind, setKind] = useState("percentage");
-  const [amount, setAmount] = useState("");
+  const [ids, setIds] = useState<ProductId[]>(members);
+  const [kind, setKind] = useState<string>(rule?.kind ?? "percentage");
+  const [amount, setAmount] = useState(initialAmount);
+  const [enabled, setEnabled] = useState(initialEnabled);
   const [saved, setSaved] = useState(false);
   const percentage = kind === "percentage";
-  const dirty = !!(name || ids.length || amount || !percentage);
+  const dirty =
+    name !== initialName ||
+    enabled !== initialEnabled ||
+    amount !== initialAmount ||
+    kind !== (rule?.kind ?? "percentage") ||
+    ids.length !== members.length ||
+    ids.some((id, i) => id !== members[i]);
+  function move(index: number, step: number) {
+    const next = [...ids];
+    next.splice(index + step, 0, ...next.splice(index, 1));
+    setIds(next);
+  }
   useUnsavedChanges(dirty && !saved);
   useEffect(() => {
     if (saved) goBack(page);
   }, [saved, page]);
   const search = query.trim().toLowerCase();
-  const products = data.products.filter(
-    (p) =>
-      p.title.toLowerCase().includes(search) ||
-      data.productVariants.some(
-        (v) => v.productId === p._id && v.sku.toLowerCase().includes(search),
-      ),
-  );
+  const selected = new Map(ids.map((id, i) => [id, i]));
+  const products = data.products
+    .filter(
+      (p) =>
+        p.title.toLowerCase().includes(search) ||
+        data.productVariants.some(
+          (v) => v.productId === p._id && v.sku.toLowerCase().includes(search),
+        ),
+    )
+    .sort(
+      (a, b) =>
+        (selected.get(a._id) ?? ids.length) -
+        (selected.get(b._id) ?? ids.length),
+    );
   const preview = /^\d+(\.\d{1,2})?$/.test(amount)
     ? percentage
       ? amount + "%"
@@ -188,22 +170,37 @@ function CreatePage({ page, data, run, money }: Context & { page: Page }) {
     : t("No value yet");
   return (
     <Action
-      label={collection ? "Create collection" : "Create discount"}
+      label={
+        existingCollection
+          ? "Save collection"
+          : discount
+            ? "Save discount"
+            : collection
+              ? "Create collection"
+              : "Create discount"
+      }
       submit={async (v) => {
-        if (collection)
-          await run(api.admin.createCollection, {
-            title: v("title"),
-            productIds: data.products
-              .filter((p) => ids.includes(p._id))
-              .map((p) => p._id),
-          });
-        else
-          await run(api.admin.createDiscount, {
-            code: v("code"),
-            rule: percentage
-              ? { kind: "percentage", basisPoints: minor(v("amount")) }
-              : { kind: "fixed", amountMinor: minor(v("amount")) },
-          });
+        if (collection) {
+          const fields = { title: v("title"), productIds: ids };
+          if (existingCollection)
+            await run(api.admin.updateCollection, {
+              ...fields,
+              collectionId: existingCollection._id,
+              published: enabled,
+            });
+          else await run(api.admin.createCollection, fields);
+        } else {
+          const rule: Doc<"discounts">["rule"] = percentage
+            ? { kind: "percentage", basisPoints: minor(v("amount")) }
+            : { kind: "fixed", amountMinor: minor(v("amount")) };
+          if (discount)
+            await run(api.admin.updateDiscount, {
+              discountId: discount._id,
+              rule,
+              active: enabled,
+            });
+          else await run(api.admin.createDiscount, { code: v("code"), rule });
+        }
         setSaved(true);
       }}
     >
@@ -216,6 +213,7 @@ function CreatePage({ page, data, run, money }: Context & { page: Page }) {
               </FieldLabel>
               <Input
                 id="catalog-name"
+                readOnly={!!discount}
                 required
                 name={collection ? "title" : "code"}
                 value={name}
@@ -240,26 +238,57 @@ function CreatePage({ page, data, run, money }: Context & { page: Page }) {
                   {query ? t("No matching products") : t("No products yet")}
                 </p>
               )}
-              {products.map((p) => (
-                <Field orientation="horizontal" className="check" key={p._id}>
-                  <Checkbox
-                    id={`collection-product-${p._id}`}
-                    name={p._id}
-                    checked={ids.includes(p._id)}
-                    onCheckedChange={(checked) =>
-                      setIds(
-                        checked === true
-                          ? [...ids, p._id]
-                          : ids.filter((id) => id !== p._id),
-                      )
-                    }
-                  />
-                  <FieldLabel htmlFor={`collection-product-${p._id}`}>
-                    <Photo product={p} />
-                    {p.title}
-                  </FieldLabel>
-                </Field>
-              ))}
+              {products.map((p) => {
+                const index = selected.get(p._id);
+                return (
+                  <Field orientation="horizontal" className="check" key={p._id}>
+                    <Checkbox
+                      id={`collection-product-${p._id}`}
+                      name={p._id}
+                      checked={index !== undefined}
+                      onCheckedChange={(checked) =>
+                        setIds(
+                          checked === true
+                            ? [...ids, p._id]
+                            : ids.filter((id) => id !== p._id),
+                        )
+                      }
+                    />
+                    <a
+                      href={productHref(p._id)}
+                      aria-label={t("View product: {title}", {
+                        title: p.title,
+                      })}
+                    >
+                      <Photo product={p} />
+                    </a>
+                    <FieldLabel
+                      className="flex-1"
+                      htmlFor={`collection-product-${p._id}`}
+                    >
+                      {p.title}
+                    </FieldLabel>
+                    {index !== undefined &&
+                      [-1, 1].map((step) => (
+                        <Button
+                          key={step}
+                          variant="outline"
+                          size="icon-sm"
+                          aria-label={t(step === 1 ? "Move down" : "Move up")}
+                          type="button"
+                          disabled={
+                            !!search ||
+                            index + step < 0 ||
+                            index + step >= ids.length
+                          }
+                          onClick={() => move(index, step)}
+                        >
+                          {step === 1 ? <ArrowDown /> : <ArrowUp />}
+                        </Button>
+                      ))}
+                  </Field>
+                );
+              })}
             </Card>
           ) : (
             <Card className="card catalog-rule">
@@ -308,11 +337,24 @@ function CreatePage({ page, data, run, money }: Context & { page: Page }) {
                 ? name.trim() || t("Untitled collection")
                 : name.trim().toUpperCase() || t("No discount code yet")}
             </h2>
-            <small>
-              {collection
-                ? t("Published on creation")
-                : t("Active on creation")}
-            </small>
+            {existingCollection || discount ? (
+              <Field orientation="horizontal">
+                <Checkbox
+                  id="catalog-enabled"
+                  checked={enabled}
+                  onCheckedChange={(value) => setEnabled(value === true)}
+                />
+                <FieldLabel htmlFor="catalog-enabled">
+                  {t(collection ? "Published" : "Enabled")}
+                </FieldLabel>
+              </Field>
+            ) : (
+              <small>
+                {collection
+                  ? t("Published on creation")
+                  : t("Active on creation")}
+              </small>
+            )}
           </div>
           <div className="catalog-summary">
             <h2>

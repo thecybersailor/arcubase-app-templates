@@ -1,13 +1,21 @@
 import { defineTable } from "arcubase/server"
 import { v } from "arcubase/values"
 import { options, selected } from "./values.js"
+import { sharedContentFields, categoryArgs, details, rules, privateTerms } from "./catalog.js"
 export const productsTables = {
+  sharedContents: defineTable(sharedContentFields),
+  productCategories: defineTable(categoryArgs).index("by_path", ["path"]),
+  favorites: defineTable({ customerId: v.id("customers"), productId: v.id("products") }).index(
+    "by_customerId_productId",
+    ["customerId", "productId"],
+  ),
   products: defineTable({
     handle: v.string(),
     title: v.string(),
     description: v.string(),
     imageUrls: v.array(v.string()),
     options: options,
+    details,
     status: v.union(v.literal("draft"), v.literal("active"), v.literal("archived")),
   })
     .index("by_handle", ["handle"])
@@ -23,6 +31,8 @@ export const productsTables = {
     priceMinor: v.int64(),
     compareAtMinor: v.optional(v.int64()),
     active: v.boolean(),
+    rules,
+    privateTerms,
   })
     .index("by_productId_optionKey", ["productId", "optionKey"])
     .index("by_sku", ["sku"]),

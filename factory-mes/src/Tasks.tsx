@@ -1,3 +1,4 @@
+import { useI18n } from "./i18n";
 import { Label } from "./components/ui/label";
 import { SelectField, Choice } from "./components/select-field";
 import { Checkbox } from "./components/ui/checkbox";
@@ -47,8 +48,10 @@ function Dispatch({
   op,
   close,
 }: Props & { op: Operation; close: () => void }) {
+  const { t: tr } = useI18n();
+
   return (
-    <Modal title={"分配任务 · " + op.processName} close={close}>
+    <Modal title={tr("分配任务 · ") + op.processName} close={close}>
       <form
         className="stack"
         onSubmit={async (e) => {
@@ -64,9 +67,9 @@ function Dispatch({
         }}
       >
         <Label>
-          机台 / 产线
+          {tr("机台 / 产线")}
           <SelectField name="line" defaultValue={op.lineId ?? ""}>
-            <Choice value="">未指定</Choice>
+            <Choice value="">{tr("未指定")}</Choice>
             {d.lines.map((x) => (
               <Choice key={x._id} value={x._id}>
                 {x.name}
@@ -75,8 +78,10 @@ function Dispatch({
           </SelectField>
         </Label>
         <fieldset>
-          <legend>指定报工人员</legend>
-          <p className="muted">可多选，取消所有勾选后放回可领取任务池。</p>
+          <legend>{tr("指定报工人员")}</legend>
+          <p className="muted">
+            {tr("可多选，取消所有勾选后放回可领取任务池。")}
+          </p>
           <div className="fields">
             {reporters(d, op).map((m) => (
               <Label className="inline-check" key={m.id}>
@@ -91,13 +96,15 @@ function Dispatch({
           </div>
         </fieldset>
         <Button variant="default" className="primary">
-          确认分配
+          {tr("确认分配")}
         </Button>
       </form>
     </Modal>
   );
 }
 export function TaskActions(p: Props & { op: Operation }) {
+  const { t: tr } = useI18n();
+
   const { data: d, go, run, op } = p;
   const [show, toggle] = useState(false);
   const manager = has(d, "supervisor"),
@@ -115,14 +122,14 @@ export function TaskActions(p: Props & { op: Operation }) {
         className="link"
         onClick={() => go("/production/outsource")}
       >
-        委外
+        {tr("委外")}
       </Button>
     );
   return (
     <div className="toolbar">
       {manager && ["ready", "paused", "locked"].includes(op.status) && (
         <Button variant="outline" className="link" onClick={() => toggle(true)}>
-          {available ? "分配" : "调整"}
+          {available ? tr("分配") : tr("调整")}
         </Button>
       )}
       {live && available && op.claimable && has(d, "operator") && (
@@ -131,7 +138,7 @@ export function TaskActions(p: Props & { op: Operation }) {
           className="link"
           onClick={() => run("claim", { operationId: op._id }).catch(() => {})}
         >
-          领取
+          {tr("领取")}
         </Button>
       )}
       {live && (mine || manager) && (
@@ -140,7 +147,7 @@ export function TaskActions(p: Props & { op: Operation }) {
           className="link"
           onClick={() => go("/m/report/" + op._id)}
         >
-          报工
+          {tr("报工")}
         </Button>
       )}
       {show && <Dispatch {...p} close={() => toggle(false)} />}
@@ -149,6 +156,8 @@ export function TaskActions(p: Props & { op: Operation }) {
 }
 
 export function Tasks(p: Props) {
+  const { t: tr } = useI18n();
+
   const { data: d, go, path } = p;
   const [q, search] = useState(""),
     manager = has(d, "supervisor"),
@@ -172,10 +181,11 @@ export function Tasks(p: Props) {
         (order(b)?.priority ?? 0) - (order(a)?.priority ?? 0),
     );
   const assigned = (s: Operation) =>
-    s.assigneeMemberIds.map((id) => person(d, id)).join("、") || "未分配";
+    s.assigneeMemberIds.map((id) => person(tr, d, id)).join(tr("、")) ||
+    tr("未分配");
   const categories = manager
-    ? ["全部", "未分配", "已分配"]
-    : ["我的任务", "可领取任务"];
+    ? [tr("全部"), tr("未分配"), tr("已分配")]
+    : [tr("我的任务"), tr("可领取任务")];
   const list = (n: number) =>
     all.filter((s) =>
       manager
@@ -194,23 +204,23 @@ export function Tasks(p: Props) {
             variant="outline"
             aria-pressed={i === tab}
             className={i === tab ? "active" : ""}
-            key={label}
+            key={i}
             onClick={() => choose(i)}
           >
             {label} {list(i).length}
           </Button>
         ))}
       </div>
-      <Find value={q} set={search} hint="搜索工单、产品或工序" />
+      <Find value={q} set={search} hint={tr("搜索工单、产品或工序")} />
     </>
   );
   const scanAction = (
     <Button variant="default" className="primary" onClick={() => go("/m/scan")}>
       <ScanLine />
-      扫码报工
+      {tr("扫码报工")}
     </Button>
   );
-  const title = manager ? "分配看板" : "生产任务";
+  const title = manager ? tr("分配看板") : tr("生产任务");
   return (
     <PagePanel title={title} mobile={path === "/m/tasks"} actions={scanAction}>
       {path === "/m/tasks" && (
@@ -222,15 +232,18 @@ export function Tasks(p: Props) {
       {path === "/m/tasks" && <div className="toolbar apart">{filters}</div>}{" "}
       {path === "/m/tasks" ? (
         <>
-          总计 {rows.length} 项{!rows.length && <Empty />}
+          {tr("总计")} {rows.length} {tr("项")}
+          {!rows.length && <Empty />}
           {rows.map((s) => {
             const o = order(s)!;
             return (
               <article className="ticket" key={s._id}>
                 <div className="toolbar">
                   <Status value={s.status} />
-                  {late(o) && <Badge className="badge red">逾期</Badge>}
-                  {o.urgent && <Badge className="badge red">加急</Badge>}
+                  {late(o) && <Badge className="badge red">{tr("逾期")}</Badge>}
+                  {o.urgent && (
+                    <Badge className="badge red">{tr("加急")}</Badge>
+                  )}
                 </div>
                 <h3>
                   <Button
@@ -243,15 +256,15 @@ export function Tasks(p: Props) {
                   | {s.processName}
                 </h3>
                 <p>
-                  计划时间　{date(s.planStart ?? o.planStart)} 至{" "}
+                  {tr("计划时间")} {date(s.planStart ?? o.planStart)} {tr("至")}{" "}
                   {date(s.planEnd ?? o.planEnd)}
                 </p>
                 <p>
-                  产品信息　{byId(d.items, o.itemId)?.name} ·{" "}
-                  {byId(d.lines, s.lineId)?.name ?? "待定机台"}
+                  {tr("产品信息")} {byId(d.items, o.itemId)?.name} ·{" "}
+                  {byId(d.lines, s.lineId)?.name ?? tr("待定机台")}
                 </p>
                 <p>
-                  任务进度　{s.goodQty} / {s.planQty}
+                  {tr("任务进度")} {s.goodQty} / {s.planQty}
                 </p>
                 <div className="ticket-foot">
                   <span>
@@ -287,7 +300,7 @@ export function Tasks(p: Props) {
             [
               "状态",
               (s) => <Status value={s.status} />,
-              (s) => labels[s.status],
+              (s) => tr(labels[s.status]),
             ],
             ["计划结束时间", (s) => date(s.planEnd ?? order(s)?.planEnd)],
             ["良品 / 计划", (s) => s.goodQty + " / " + s.planQty],
@@ -303,6 +316,8 @@ export function Tasks(p: Props) {
 }
 
 export function Scanner({ data: d, go }: Props) {
+  const { t: tr } = useI18n();
+
   const station = useKiosk<Operation>({
     load: async (code) => {
       const order = d.workOrders.find((o) => o.no === code);
@@ -324,15 +339,15 @@ export function Scanner({ data: d, go }: Props) {
   return (
     <div className="panel stack scan">
       <ScanLine size={50} />
-      <h2>扫描流转卡</h2>
+      <h2>{tr("扫描流转卡")}</h2>
       <p className="muted">
-        使用扫码枪读取工单或工序二维码，也可输入编号后按回车。
+        {tr("使用扫码枪读取工单或工序二维码，也可输入编号后按回车。")}
       </p>
       <Input
         {...station.inputProps}
         autoFocus
-        aria-label="工单号或工序码"
-        placeholder="工单号或工序码"
+        aria-label={tr("工单号或工序码")}
+        placeholder={tr("工单号或工序码")}
       />
       {op ? (
         <>
@@ -346,14 +361,14 @@ export function Scanner({ data: d, go }: Props) {
             disabled={!station.canSubmit}
             onClick={station.submit}
           >
-            进入报工
+            {tr("进入报工")}
           </Button>
           <Button
             variant="outline"
             disabled={!station.canCancel}
             onClick={station.cancel}
           >
-            重新扫码
+            {tr("重新扫码")}
           </Button>
         </>
       ) : (
@@ -363,21 +378,23 @@ export function Scanner({ data: d, go }: Props) {
           disabled={!station.inputProps.value || station.inputProps.disabled}
           onClick={() => station.scan(station.inputProps.value)}
         >
-          查询任务
+          {tr("查询任务")}
         </Button>
       )}
       <div role="status">
         {station.message &&
-          (!op ? "未找到可报工的任务，请核对编号和派工信息。" : "")}
+          (!op ? tr("未找到可报工的任务，请核对编号和派工信息。") : "")}
       </div>
       <Button variant="outline" className="link" onClick={() => go("/m/tasks")}>
-        从任务列表选择
+        {tr("从任务列表选择")}
       </Button>
     </div>
   );
 }
 
 export function useReportFields(d: Snapshot, op?: Operation) {
+  const { t: tr } = useI18n();
+
   const [values, setValues] = useState<{ name: string; value: string }[]>([]);
   const [defectRows, setDefectRows] = useState(1);
   const [bad, setBad] = useState("0");
@@ -411,7 +428,7 @@ export function useReportFields(d: Snapshot, op?: Operation) {
       <>
         <div className="qty-fields">
           <Label>
-            良品数
+            {tr("良品数")}
             <Input
               type="number"
               name="good"
@@ -422,7 +439,7 @@ export function useReportFields(d: Snapshot, op?: Operation) {
             />
           </Label>
           <Label>
-            不良品数
+            {tr("不良品数")}
             <Input
               type="number"
               min="0"
@@ -442,9 +459,9 @@ export function useReportFields(d: Snapshot, op?: Operation) {
               {Array.from({ length: defectRows }, (_, i) => (
                 <div className="qty-fields" key={i}>
                   <Label>
-                    不良原因
+                    {tr("不良原因")}
                     <SelectField name="reason" required>
-                      <Choice value="">请选择</Choice>
+                      <Choice value="">{tr("请选择")}</Choice>
                       {reasons.map((r) => (
                         <Choice key={r._id} value={r._id}>
                           {r.name}
@@ -454,7 +471,7 @@ export function useReportFields(d: Snapshot, op?: Operation) {
                   </Label>
                   {defectRows > 1 && (
                     <Label>
-                      不良数量
+                      {tr("不良数量")}
                       <Input
                         type="number"
                         min="0"
@@ -473,7 +490,7 @@ export function useReportFields(d: Snapshot, op?: Operation) {
                     type="button"
                     onClick={() => setDefectRows(defectRows + 1)}
                   >
-                    增加不良品项
+                    {tr("增加不良品项")}
                   </Button>
                 )}
                 {defectRows > 1 && (
@@ -482,13 +499,15 @@ export function useReportFields(d: Snapshot, op?: Operation) {
                     type="button"
                     onClick={() => setDefectRows(defectRows - 1)}
                   >
-                    移除末项
+                    {tr("移除末项")}
                   </Button>
                 )}
               </div>
             </>
           ) : (
-            <p className="danger">当前工序没有可用的不良品项，请联系管理员。</p>
+            <p className="danger">
+              {tr("当前工序没有可用的不良品项，请联系管理员。")}
+            </p>
           ))}
         <Capture op={op} values={values} onChange={setValues} />
       </>
@@ -497,6 +516,8 @@ export function useReportFields(d: Snapshot, op?: Operation) {
 }
 
 export function Report(p: Props) {
+  const { t: tr } = useI18n();
+
   const ask = useAsk();
   const { data: d, run, go, path } = p;
   const [wage, done] = useState<string>(),
@@ -508,17 +529,20 @@ export function Report(p: Props) {
     return (
       <div className="panel stack scan">
         <CheckCircle size={50} />
-        <h2>报工成功</h2>
-        <p>本次报工预计工资 ¥{wage}</p>
+        <h2>{tr("报工成功")}</h2>
+        <p>
+          {tr("本次报工预计工资 ¥")}
+          {wage}
+        </p>
         <Button
           variant="default"
           className="primary"
           onClick={() => go("/m/scan")}
         >
-          继续扫码
+          {tr("继续扫码")}
         </Button>
         <Button variant="outline" onClick={() => go("/m/reports")}>
-          查看我的报工
+          {tr("查看我的报工")}
         </Button>
       </div>
     );
@@ -553,18 +577,22 @@ export function Report(p: Props) {
           <div>
             <p>{o.no}</p>
             <p>
-              已完成 {op.goodQty} / {op.planQty} ·{" "}
+              {tr("已完成")} {op.goodQty} / {op.planQty} ·{" "}
               {op.wageMode === "piece"
-                ? op.pieceRate + " 元/件"
-                : op.hourRate + " 元/小时"}
+                ? op.pieceRate + tr(" 元/件")
+                : op.hourRate + tr(" 元/小时")}
             </p>
           </div>
           <Ring rate={pct(op.goodQty, op.planQty)} />
         </div>
-        {op.sopText && <p className="instruction">作业指导 · {op.sopText}</p>}
+        {op.sopText && (
+          <p className="instruction">
+            {tr("作业指导 ·")} {op.sopText}
+          </p>
+        )}
         {manager && (
           <Label>
-            报工人员
+            {tr("报工人员")}
             <SelectField value={worker} onValueChange={(next) => choose(next)}>
               {reporters(d, op).map((m) => (
                 <Choice key={m.id} value={m.id}>
@@ -581,31 +609,31 @@ export function Report(p: Props) {
           <>
             <p>
               {o.status !== "running"
-                ? "工单未在执行中"
+                ? tr("工单未在执行中")
                 : !worker
-                  ? "当前没有符合该工序报工权限的员工"
+                  ? tr("当前没有符合该工序报工权限的员工")
                   : op.isOutsource
-                    ? "请通过委外收货登记"
+                    ? tr("请通过委外收货登记")
                     : op.status === "locked"
-                      ? "前道工序未完成"
+                      ? tr("前道工序未完成")
                       : op.status === "done"
-                        ? "本工序已完成"
-                        : "请先领取任务"}
+                        ? tr("本工序已完成")
+                        : tr("请先领取任务")}
             </p>
             <TaskActions {...p} op={op} />
           </>
         ) : session ? (
           <div className="toolbar apart">
-            开工于 {date(session.startedAt)}
+            {tr("开工于")} {date(session.startedAt)}
             <Button
               variant="outline"
               onClick={async () => {
-                const reason = await ask("请填写暂停原因", "暂停原因");
+                const reason = await ask(tr("请填写暂停原因"), tr("暂停原因"));
                 if (reason)
                   void run("pause", { ...payload, reason }).catch(() => {});
               }}
             >
-              暂停作业
+              {tr("暂停作业")}
             </Button>
           </div>
         ) : (
@@ -614,7 +642,7 @@ export function Report(p: Props) {
             className="primary"
             onClick={() => run("start", payload).catch(() => {})}
           >
-            开始作业
+            {tr("开始作业")}
           </Button>
         )}
       </div>
@@ -647,13 +675,13 @@ export function Report(p: Props) {
             }}
           >
             <Label>
-              机台
+              {tr("机台")}
               <SelectField
                 name="line"
                 defaultValue={op.lineId ?? ""}
                 disabled={!!op.lineId}
               >
-                <Choice value="">选择机台</Choice>
+                <Choice value="">{tr("选择机台")}</Choice>
                 {d.lines.map((l) => (
                   <Choice value={l._id} key={l._id}>
                     {l.name}
@@ -663,7 +691,7 @@ export function Report(p: Props) {
             </Label>
             {entry.fields}
             <Label>
-              开始时间
+              {tr("开始时间")}
               <DateField
                 type="datetime-local"
                 name="started"
@@ -671,13 +699,13 @@ export function Report(p: Props) {
               />
             </Label>
             <Label>
-              结束时间（默认当前时间）
+              {tr("结束时间（默认当前时间）")}
               <DateField type="datetime-local" name="ended" />
             </Label>
             {d.settings[0]?.allowLateReport && (
               <Label className="inline-check">
                 <Checkbox name="late" />
-                补报，提交主管审批
+                {tr("补报，提交主管审批")}
               </Label>
             )}
             <Button
@@ -685,7 +713,7 @@ export function Report(p: Props) {
               disabled={busy || entry.invalid}
               className="primary"
             >
-              {busy ? "正在提交…" : "提交报工"}
+              {busy ? tr("正在提交…") : tr("提交报工")}
             </Button>
           </form>
         )}

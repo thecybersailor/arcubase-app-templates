@@ -1,0 +1,40 @@
+.aftercare-page {
+  display: grid;
+  gap: 1rem;
+  max-width: 58rem;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.aftercare-page [data-slot="card"] {
+  padding: 1.2rem;
+  gap: 0.7rem;
+}
+.aftercare-page h2 {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+.aftercare-page summary {
+  cursor: pointer;
+}
+.aftercare-page img {
+  max-width: 100%;
+  max-height: 22rem;
+}
+.aftercare-row,
+.aftercare-actions {
+  display: flex;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.aftercare-row {
+  justify-content: space-between;
+}
+.aftercare-actions label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.aftercare-actions input {
+  width: 6rem;
+}

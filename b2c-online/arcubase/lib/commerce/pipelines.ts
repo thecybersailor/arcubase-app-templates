@@ -7,7 +7,7 @@ import type {
   QuantityLine,
 } from "@arcubase-packages/ecommerce-shared"
 import { Pipeline, type Middleware } from "@arcubase-packages/middleware"
-import { runPricing } from "./pricing.js"
+import { runPricing, type SaleLine } from "./pricing.js"
 import { assertAmount, assertQuantity } from "./rules.js"
 
 // Keep results outside the extension context. Short-circuiting cannot produce a commit plan.
@@ -36,19 +36,26 @@ function available(level: Pick<Inventory, "committed" | "onHand">) {
   )
 }
 
-function allocateStock({ inventory, quote }: CheckoutContext) {
+type AllocationPlan = Omit<Allocation, "quantity"> & {
+  quantity: bigint
+  untracked?: boolean
+  backordered?: bigint
+  parts?: { inventoryLevelId: string; quantity: bigint }[]
+}
+
+export function allocateStock({ inventory, quote }: Pick<CheckoutContext, "inventory" | "quote">) {
   const levels = inventory
     .filter((s) => s.active)
     .sort((a, b) =>
-      a.priority !== b.priority
-        ? a.priority < b.priority
-          ? -1
-          : 1
-        : a.code === b.code
+      a.priority === b.priority
+        ? a.code === b.code
           ? 0
           : a.code < b.code
             ? -1
-            : 1,
+            : 1
+        : a.priority < b.priority
+          ? -1
+          : 1,
     )
   const remaining = new Map<string, bigint>()
   for (const level of levels) {
@@ -56,24 +63,98 @@ function allocateStock({ inventory, quote }: CheckoutContext) {
       throw Error("Duplicate inventory level")
     remaining.set(level.inventoryLevelId, available(level))
   }
-  const allocations: Allocation[] = []
-  for (const { key, variantId, quantity } of quote.lines) {
+  const allocations: AllocationPlan[] = []
+  // Reserve constrained locations before allowing flexible orders to split.
+  const lines: SaleLine[] = [...quote.lines]
+  const priority = (line: SaleLine) =>
+    (line.selection?.locationId ? 0 : 2) + (line.bundle?.length ? 0 : 1)
+  for (const {
+    key,
+    variantId,
+    quantity,
+    selection,
+    bundle,
+    untracked,
+    allowBackorder,
+  } of lines.sort((a, b) => priority(a) - priority(b))) {
     let needed = quantity
-    for (const level of levels) {
-      if (level.variantId !== variantId) continue
-      const { inventoryLevelId, locationId } = level
-      const stock = remaining.get(inventoryLevelId)!
-      if (!stock) continue
-      const allocated = needed < stock ? needed : stock
+    const parts = bundle?.length ? bundle : [{ variantId, quantity: 1n }]
+    const sources = levels.filter(
+      (l) =>
+        l.variantId === parts[0].variantId &&
+        (!selection?.locationId || l.locationId === selection.locationId),
+    )
+    for (const { inventoryLevelId, locationId } of sources) {
+      if (untracked) {
+        allocations.push({
+          key,
+          inventoryLevelId,
+          locationId,
+          quantity: needed,
+          untracked,
+        })
+        needed = 0n
+        break
+      }
+      let count = needed
+      const claims = []
+      for (const part of parts) {
+        const level = levels.find(
+          (l) => l.variantId === part.variantId && l.locationId === locationId,
+        )
+        if (!level) {
+          count = 0n
+          break
+        }
+        const sets =
+          remaining.get(level.inventoryLevelId)! / assertQuantity(part.quantity)
+        if (sets < count) count = sets
+        claims.push({
+          inventoryLevelId: level.inventoryLevelId,
+          quantity: part.quantity,
+        })
+      }
+      if (!count) continue
+      for (const part of claims)
+        remaining.set(
+          part.inventoryLevelId,
+          assertAmount(
+            remaining.get(part.inventoryLevelId)! - part.quantity * count,
+          ),
+        )
       allocations.push({
         key,
         inventoryLevelId,
         locationId,
-        quantity: allocated,
+        quantity: count,
+        ...(bundle?.length ? { parts: claims } : {}),
       })
-      remaining.set(inventoryLevelId, stock - allocated)
-      needed -= allocated
+      needed -= count
       if (!needed) break
+    }
+    if (
+      needed &&
+      allowBackorder &&
+      !selection?.pickup &&
+      !bundle?.length &&
+      sources.length
+    ) {
+      const { inventoryLevelId, locationId } = sources[0]
+      const current = allocations.find(
+        (a) => a.key === key && a.inventoryLevelId === inventoryLevelId,
+      )
+      if (current) {
+        current.quantity += needed
+        current.backordered = needed
+      } else
+        allocations.push({
+          key,
+          inventoryLevelId,
+          locationId,
+          quantity: needed,
+          backordered: needed,
+        })
+      needed = 0n
     }
     if (needed) throw Error("Insufficient inventory")
   }

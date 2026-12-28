@@ -1,3 +1,4 @@
+import { useI18n } from "./i18n";
 import { Button } from "./components/ui/button";
 import { Label } from "./components/ui/label";
 import { SelectField, Choice } from "./components/select-field";
@@ -29,6 +30,7 @@ const fields = {
 
 // Keep Chinese copy legible when the browser has no embeddable CJK font.
 function image(
+  tr: ReturnType<typeof useI18n>["t"],
   width: number,
   height: number,
   strings: string[],
@@ -38,7 +40,7 @@ function image(
   canvas.width = width * 9;
   canvas.height = height * 9;
   const c = canvas.getContext("2d");
-  if (!c) throw new Error("当前浏览器不支持生成打印图片");
+  if (!c) throw new Error(tr("当前浏览器不支持生成打印图片"));
   c.fillStyle = "#fff";
   c.fillRect(0, 0, canvas.width, canvas.height);
   c.textAlign = center ? "center" : "left";
@@ -64,6 +66,7 @@ function image(
   return canvas.toDataURL("image/png");
 }
 async function documentPdf(
+  tr: ReturnType<typeof useI18n>["t"],
   data: Snapshot,
   orders: Order[],
   preset: Preset,
@@ -112,6 +115,7 @@ async function documentPdf(
         return {
           code: o.no,
           description: image(
+            tr,
             width,
             compact ? 12 : 16,
             [values[first], values[second]],
@@ -143,7 +147,7 @@ async function documentPdf(
           return {
             name: [mat?.code, mat?.name, mat?.spec].join("    "),
             detail:
-              (l.issueMethod === "pick" ? "工单领料" : "报工扣料") +
+              (l.issueMethod === "pick" ? tr("工单领料") : tr("报工扣料")) +
               "    " +
               qty +
               " " +
@@ -157,14 +161,14 @@ async function documentPdf(
             "    " +
             op.processName +
             "     " +
-            (byId(data.lines, op.lineId)?.name ?? "待排产") +
-            "     计划 " +
+            (byId(data.lines, op.lineId)?.name ?? tr("待排产")) +
+            tr("     计划 ") +
             op.planQty +
             " " +
             item?.unit,
           detail:
             op.qrCode +
-            "      良品 __________    不良 __________    签名 __________",
+            tr("      良品 __________    不良 __________    签名 __________"),
           qr: op.qrCode,
         }));
     const pages = Math.max(1, Math.ceil(entries.length / max));
@@ -172,15 +176,15 @@ async function documentPdf(
       const items = entries.slice(i * max, (i + 1) * max);
       if (!items.length)
         items.push({
-          name: materials ? "无用料明细" : "无工序任务",
+          name: materials ? tr("无用料明细") : tr("无工序任务"),
           detail: "",
           qr: "",
         });
       sheets.push({
-        head: image(width - 48, 34, [
+        head: image(tr, width - 48, 34, [
           data.settings[0].factoryName +
             "  /  " +
-            (materials ? "用料清单" : "工单流转卡"),
+            (materials ? tr("用料清单") : tr("工单流转卡")),
           o.no +
             "    " +
             item?.code +
@@ -188,17 +192,17 @@ async function documentPdf(
             item?.name +
             "    " +
             item?.spec,
-          "计划 " +
+          tr("计划 ") +
             o.planQty +
             " " +
             item?.unit +
-            "    交期 " +
+            tr("    交期 ") +
             date(o.planEnd),
         ]),
         code: o.no,
         items,
-        foot: image(width - 16, 10, [
-          "制单 __________        复核 __________        " +
+        foot: image(tr, width - 16, 10, [
+          tr("制单 __________        复核 __________        ") +
             o.no +
             "      " +
             (i + 1) +
@@ -234,7 +238,7 @@ async function documentPdf(
             colSpan: materials ? 3 : 2,
             value: (s: Sheet) =>
               s.items[i]
-                ? image(textWidth, 24, [s.items[i].name, s.items[i].detail])
+                ? image(tr, textWidth, 24, [s.items[i].name, s.items[i].detail])
                 : "",
           },
           ...(materials
@@ -271,6 +275,18 @@ export default function Print({
   go,
   run,
 }: Props & { orderId: string }) {
+  const { t: tr, locale } = useI18n();
+
+  const templateName = (preset: Preset) =>
+    [
+      "工单流转卡 A4",
+      "工单流转卡 A5",
+      "二维码 30×40 mm",
+      "二维码 80×60 mm",
+      "用料清单",
+    ].includes(preset.name)
+      ? tr(preset.name)
+      : preset.name;
   const [template, select] = useState(
     d.printTemplates.find((t) => t.isDefault) ?? d.printTemplates[0],
   );
@@ -298,7 +314,7 @@ export default function Print({
     setPdf(undefined);
     setPage(1);
     setReady(false);
-    documentPdf(d, orders, template, first, second, controller.signal)
+    documentPdf(tr, d, orders, template, first, second, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return;
         if (result.diagnostics.length)
@@ -313,7 +329,7 @@ export default function Print({
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [order, template, first, second, d]);
+  }, [order, template, first, second, d, locale]);
   useEffect(() => {
     setPng(undefined);
     if (!pdf) return;
@@ -338,15 +354,15 @@ export default function Print({
       })
       .catch((err) => {
         if (!cancelled)
-          setError("无法生成预览，请下载 PDF 查看。" + String(err));
+          setError(tr("无法生成预览，请下载 PDF 查看。") + String(err));
       });
     return () => {
       cancelled = true;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [pdf, page, label]);
+  }, [pdf, page, label, locale]);
   if (!template || !orders.length || orders.length !== batch.length)
-    return <div className="panel">请选择可访问的工单和打印模板。</div>;
+    return <div className="panel">{tr("请选择可访问的工单和打印模板。")}</div>;
   return (
     <section className="stack">
       <div className="panel toolbar apart">
@@ -354,13 +370,15 @@ export default function Print({
           <Button
             variant="outline"
             className="icon-btn"
-            aria-label="返回工单"
+            aria-label={tr("返回工单")}
             onClick={() => go("/production/work-orders")}
           >
             <ArrowLeft />
           </Button>
-          <h2>打印模板</h2>
-          <span className="muted">已选 {orders.length} 张工单</span>
+          <h2>{tr("打印模板")}</h2>
+          <span className="muted">
+            {tr("已选 {count} 张工单", { count: orders.length })}
+          </span>
         </div>
         <div className="toolbar">
           <Button
@@ -370,12 +388,13 @@ export default function Print({
               if (!pdf) return;
               const link = document.createElement("a");
               link.href = pdf.url;
-              link.download = template.name + "-" + orders[0].no + ".pdf";
+              link.download =
+                templateName(template) + "-" + orders[0].no + ".pdf";
               link.click();
             }}
           >
             <Download />
-            下载 PDF
+            {tr("下载 PDF")}
           </Button>
           <Button
             variant="default"
@@ -384,7 +403,7 @@ export default function Print({
             onClick={() => frame.current?.contentWindow?.print()}
           >
             <Printer />
-            直接打印
+            {tr("直接打印")}
           </Button>
         </div>
       </div>
@@ -400,7 +419,7 @@ export default function Print({
           className="panel stack"
           style={{ flex: "1 1 258px", minWidth: 0 }}
         >
-          <h3>选择模板</h3>
+          <h3>{tr("选择模板")}</h3>
           {d.printTemplates.map((t) => (
             <Button
               variant="outline"
@@ -424,12 +443,12 @@ export default function Print({
               }}
             >
               {t.kind.startsWith("label") ? <QrCode /> : <FileText />}
-              {t.name}
+              {templateName(t)}
             </Button>
           ))}
           {!orderId && (
             <Label>
-              预览工单
+              {tr("预览工单")}
               <SelectField
                 value={order}
                 onValueChange={(next) => setOrder(next)}
@@ -445,27 +464,27 @@ export default function Print({
           {label ? (
             <>
               <Label>
-                第一行取值
+                {tr("第一行取值")}
                 <SelectField
                   value={first}
                   onValueChange={(next) => setFirst(next)}
                 >
                   {Object.entries(fields).map(([k, v]) => (
                     <Choice key={k} value={k}>
-                      {v}
+                      {tr(v)}
                     </Choice>
                   ))}
                 </SelectField>
               </Label>
               <Label>
-                第二行取值
+                {tr("第二行取值")}
                 <SelectField
                   value={second}
                   onValueChange={(next) => setSecond(next)}
                 >
                   {Object.entries(fields).map(([k, v]) => (
                     <Choice key={k} value={k}>
-                      {v}
+                      {tr(v)}
                     </Choice>
                   ))}
                 </SelectField>
@@ -482,28 +501,30 @@ export default function Print({
                   }
                 >
                   <Save />
-                  保存模板
+                  {tr("保存模板")}
                 </Button>
               )}
-              <p className="muted">扫描工单二维码，选择工序进行报工。</p>
+              <p className="muted">
+                {tr("扫描工单二维码，选择工序进行报工。")}
+              </p>
             </>
           ) : (
             <p className="muted">
               {template.kind === "materialList"
-                ? "按工单创建时的用料清单计算物料需求量。"
-                : "扫描顶部工单码查看任务，扫描行尾工序码直接进入该工序。"}
+                ? tr("按工单创建时的用料清单计算物料需求量。")
+                : tr("扫描顶部工单码查看任务，扫描行尾工序码直接进入该工序。")}
             </p>
           )}
         </aside>
         <div className="panel stack" style={{ flex: "3 1 560px", minWidth: 0 }}>
           <div className="toolbar apart">
-            <h3>模板效果预览</h3>
+            <h3>{tr("模板效果预览")}</h3>
             {pdf && (
               <div className="toolbar">
                 <Button
                   variant="outline"
                   disabled={page <= 1}
-                  aria-label="上一页"
+                  aria-label={tr("上一页")}
                   onClick={() => setPage(page - 1)}
                 >
                   <ChevronLeft />
@@ -512,7 +533,7 @@ export default function Print({
                 <Button
                   variant="outline"
                   disabled={page >= pdf.count}
-                  aria-label="下一页"
+                  aria-label={tr("下一页")}
                   onClick={() => setPage(page + 1)}
                 >
                   <ChevronRight />
@@ -535,7 +556,7 @@ export default function Print({
             ) : png ? (
               <img
                 src={png}
-                alt={template.name + "预览"}
+                alt={templateName(template) + tr("预览")}
                 style={{
                   width: "100%",
                   maxWidth: label ? 310 : 520,
@@ -543,13 +564,13 @@ export default function Print({
                 }}
               />
             ) : (
-              <p role="status">正在生成预览…</p>
+              <p role="status">{tr("正在生成预览…")}</p>
             )}
           </div>
           {pdf && (
             <iframe
               ref={frame}
-              title="打印文件"
+              title={tr("打印文件")}
               src={pdf.url}
               onLoad={() => setReady(true)}
               style={{

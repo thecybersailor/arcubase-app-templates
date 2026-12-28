@@ -29,8 +29,8 @@ export const get = query({
       getUseLeads(ctx),
       getSortedStages(ctx),
       ctx.db.query("lostReasons").withIndex("by_sortOrder").collect(),
-      ctx.runQuery(components.leadTags.api.list, {}),
-      ctx.runQuery(components.customerTags.api.list, {}),
+      ctx.runQuery(components.tags.api.list, { system: "leads" }),
+      ctx.runQuery(components.tags.api.list, { system: "customers" }),
     ]);
     void actor;
     return {

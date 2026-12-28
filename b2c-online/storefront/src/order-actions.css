@@ -1,0 +1,116 @@
+.ca .ca-order-card .ca-order {
+  grid-template-columns: 1fr auto auto;
+}
+.ca-order-card {
+  display: grid;
+  gap: 10px;
+}
+.ca .ca-order-item {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr) auto;
+  gap: 14px;
+  text-align: left;
+  align-items: center;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  padding: 0;
+}
+.ca-order-card .ca-actions {
+  justify-content: flex-end;
+}
+.ca-proof {
+  max-height: 240px;
+  max-width: 100%;
+  object-fit: contain;
+}
+.ca .ca-shortcuts {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  row-gap: 22px;
+}
+.ca .ca-order-item small {
+  display: block;
+  margin-top: 4px;
+}
+@media (max-width: 660px) {
+  .ca .ca-order-item {
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+  }
+  .ca .ca-mobile button {
+    display: grid;
+    justify-items: center;
+    align-content: start;
+  }
+  .ca .ca-filters {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px 4px;
+    white-space: normal;
+    align-items: end;
+  }
+  .ca .ca-filters button {
+    padding-bottom: 6px;
+  }
+  .ca .ca-shortcuts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ca .ca-order-card .ca-order {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.ca-avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+.ca-upload {
+  position: relative;
+  cursor: pointer;
+  overflow: hidden;
+}
+.ca-upload:focus-within {
+  outline: 2px solid currentColor;
+}
+.ca-upload input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.ca .ca-visit {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 14px;
+}
+.ca-visit img {
+  width: clamp(62px, 10vw, 104px);
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+.ca .ca-visit p {
+  font-size: 13px;
+  margin: 6px 0 0;
+}
+
+.ca .ca-field input[type="file"] {
+  font-size: 14px;
+  padding: 5px;
+  background: white;
+  cursor: pointer;
+}
+.ca .ca-field input::file-selector-button {
+  border: 0;
+  border-radius: 4px;
+  background: #eef0e9;
+  color: #344531;
+  padding: 7px 12px;
+  margin-right: 10px;
+  font: inherit;
+  cursor: pointer;
+}

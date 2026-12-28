@@ -42,7 +42,7 @@ test("Work order filters use the snapshot scope and omit sensitive fields", asyn
 });
 
 test("Task claims share permission checks and receipts with mes.execute", async () => {
-  const { call, first, second, write, rows } = await setup();
+  const { call, first, second, write, rows, component } = await setup();
   const operationId = first._id;
   const args = { operationId, requestId: "typed-claim" };
   assert.equal(await call(null, "mes.myTasks"), null);
@@ -75,6 +75,18 @@ test("Task claims share permission checks and receipts with mes.execute", async 
     rows("operationAssignments").filter((r) => r.operationId === operationId)
       .length,
     1,
+  );
+  const events = component("auditlog", "entries").filter(
+    (entry) =>
+      entry.requestId === args.requestId || entry.action === "mes.denied",
+  );
+  assert.deepEqual(
+    events.map(({ source, result }) => [source, result]),
+    [
+      ["factory-mes", "failed"],
+      ["factory-mes", "success"],
+      ["factory-mes", "failed"],
+    ],
   );
   const mine = await call("operator1", "mes.myTasks");
   assert.ok(

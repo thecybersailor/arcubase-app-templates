@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import type { ActiveSession } from "../components/AuthGate.js";
-import type { useRequest } from "./useRequest.js";
+import type { useRequest, Message } from "./useRequest.js";
 import type { View } from "./useView.js";
 
 export type Page = Exclude<View, "options">;
@@ -23,7 +23,7 @@ export const WorkspaceContext = createContext<{
   can: (permission: string) => boolean;
   filters: Filters;
   filter: (patch: Partial<Filters>) => void;
-  go: (path: string, note?: string, replace?: boolean) => void;
+  go: (path: string, note?: Message, replace?: boolean) => void;
   create: () => void;
   close: () => void;
   request: ReturnType<typeof useRequest>;

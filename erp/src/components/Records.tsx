@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n.js";
 import { useRef, useLayoutEffect, type ReactNode } from "react";
 import {
   ArrowRight,
@@ -37,6 +38,7 @@ import {
 } from "./ui/empty.js";
 import { Skeleton } from "./ui/skeleton.js";
 import { useWorkspace, titles, emptyFilters } from "../lib/workspace.js";
+import type { Message } from "../lib/useRequest.js";
 import type { ReadState } from "../lib/useView.js";
 
 export const types = {
@@ -45,14 +47,19 @@ export const types = {
   service: "服务",
 };
 export const tracks = { none: "不追踪", lot: "批次", serial: "序列号" };
-export const choices = (dict: Record<string, string>) =>
-  Object.entries(dict).map(([value, label]) => ({ value, label }));
-export const status = (s: string) => (
-  <Badge variant="secondary" className={"pill s" + s}>
-    <i />
-    {s}
-  </Badge>
-);
+export const choices = (
+  dict: Record<string, string>,
+  t: (key: string) => string,
+) => Object.entries(dict).map(([value, label]) => ({ value, label: t(label) }));
+export function Status({ s }: { s: string }) {
+  const { t } = useI18n();
+  return (
+    <Badge variant="secondary" className={"pill s" + s}>
+      <i />
+      {t(s)}
+    </Badge>
+  );
+}
 export const flow = (a: string, b: string) => (
   <span className="inline-flex items-center gap-2">
     {a}
@@ -77,6 +84,7 @@ export function Pick({
   list: Option[];
   label: string;
 }) {
+  const { t } = useI18n();
   return (
     <NativeSelect
       value={v}
@@ -85,7 +93,7 @@ export function Pick({
     >
       {list.map((p) => {
         const { label, value } =
-          typeof p === "string" ? { value: p, label: p } : p;
+          typeof p === "string" ? { value: p, label: t(p) } : p;
         return (
           <NativeSelectOption key={value} value={value}>
             {label}
@@ -113,10 +121,12 @@ export function Num({
   v,
   set,
   label,
+  placeholder = "0",
 }: {
   v: string;
   set: (v: string) => void;
   label: string;
+  placeholder?: string;
 }) {
   return (
     <Input
@@ -124,7 +134,7 @@ export function Num({
       aria-label={label}
       min="0"
       step="any"
-      placeholder={label.startsWith("实盘") ? "未填" : "0"}
+      placeholder={placeholder}
       value={v}
       onChange={(e) => set(e.target.value)}
       onFocus={(e) => e.target.select()}
@@ -163,26 +173,44 @@ export function Product({
   );
 }
 export function Feedback() {
+  const { t } = useI18n();
+  function format(message: Message) {
+    if (Array.isArray(message)) return t(...message);
+    const remainder = "请选择如何处理剩余需求：";
+    if (message.startsWith(remainder))
+      return t(remainder) + message.slice(remainder.length);
+    for (const issue of [
+      "请填写批号",
+      "请填写序列号",
+      "实际数量不能为负数",
+      "每个序列号只能登记一件",
+      "序列号重复",
+    ]) {
+      if (message.endsWith(" " + issue))
+        return message.slice(0, -issue.length) + t(issue);
+    }
+    return t(message);
+  }
   const { request: r } = useWorkspace();
-  if (r.pending) return <div role="status">正在提交并核对结果…</div>;
+  if (r.pending) return <div role="status">{t("正在提交并核对结果…")}</div>;
   if (r.recovery)
     return (
       <Notice kind="warn">
-        {r.recovery.message}
-        <div className="flex gap-2">
+        {format(r.recovery.message)} {t("请求号")} {r.recovery.requestId}
+        <div className="flex flex-wrap gap-2">
           {r.recovery.edit && (
             <Button variant="outline" onClick={r.recovery.edit}>
-              返回修改
+              {t("返回修改")}
             </Button>
           )}
-          <Button onClick={r.recovery.resume}>{r.recovery.label}</Button>
+          <Button onClick={r.recovery.resume}>{t(r.recovery.label)}</Button>
         </div>
       </Notice>
     );
   return (
     <>
-      <Notice>{r.error}</Notice>
-      <Notice kind="ok">{r.message}</Notice>
+      <Notice>{format(r.error)}</Notice>
+      <Notice kind="ok">{format(r.message)}</Notice>
     </>
   );
 }
@@ -193,24 +221,25 @@ export function Loading({
   state: ReadState<unknown>;
   detail?: boolean;
 }) {
+  const { t } = useI18n();
   const { go, session } = useWorkspace();
   return state.error ? (
     <Notice>
-      {detail ? "记录不可用或无权访问。" : ""}
-      {state.error}
-      <div className="flex gap-2">
+      {detail ? t("记录不可用或无权访问。") + " " : ""}
+      {t(state.error)}
+      <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={state.retry}>
-          重试
+          {t("重试")}
         </Button>
         {detail && (
           <Button onClick={() => go("/" + session.home, "", true)}>
-            返回工作区
+            {t("返回工作区")}
           </Button>
         )}
       </div>
     </Notice>
   ) : (
-    <div role="status" aria-label="加载中" className="grid gap-3">
+    <div role="status" aria-label={t("加载中")} className="grid gap-3">
       {[1, 2, 3].map((i) => (
         <Skeleton key={i} className="h-12 w-full" />
       ))}
@@ -241,6 +270,7 @@ export function Panel({
   description?: string;
   dialog?: boolean;
 }) {
+  const { t } = useI18n();
   const { page, close, request } = useWorkspace();
   return (
     <Sheet
@@ -256,7 +286,7 @@ export function Panel({
       >
         <SheetHeader>
           <SheetTitle>{title}</SheetTitle>
-          <SheetDescription>{description || titles[page]}</SheetDescription>
+          <SheetDescription>{description || t(titles[page])}</SheetDescription>
         </SheetHeader>
         <div className="body" inert={request.busy} onChange={request.clear}>
           {children}
@@ -279,11 +309,12 @@ export function Actions({
   submit: () => void;
   disabled?: boolean;
 }) {
+  const { t } = useI18n();
   const { close, request } = useWorkspace();
   return (
     <div className="actions">
       <Button variant="outline" onClick={close}>
-        取消
+        {t("取消")}
       </Button>
       <Button disabled={request.busy || disabled} onClick={submit}>
         {label}
@@ -336,12 +367,13 @@ export function Records<T>({
   more,
   placeholder,
   options,
-  all = "全部仓库",
+  all,
   cells,
   rowKey,
   detail,
   dialog,
 }: RecordProps<T>) {
+  const { t } = useI18n();
   const {
     page,
     id,
@@ -355,7 +387,7 @@ export function Records<T>({
   function clear() {
     set(emptyFilters);
   }
-  const columns = detail ? [...heads, ""] : heads;
+  const columns = (detail ? [...heads, ""] : heads).map((h) => t(h));
   const data = state.data;
   const table = useRef<HTMLDivElement>(null);
   const position = useRef<{ top: number; left: number } | undefined>(undefined);
@@ -372,7 +404,7 @@ export function Records<T>({
   return (
     <>
       <PageHeader
-        title={titles[page]}
+        title={t(titles[page])}
         actions={
           make && (
             <Button onClick={create}>
@@ -383,28 +415,28 @@ export function Records<T>({
         }
       />
       {stats}
-      <ListPanel className="records" role="region" aria-label={titles[page]}>
+      <ListPanel className="records" role="region" aria-label={t(titles[page])}>
         <Toolbar className="tools">
           <div className="relative w-full sm:w-72">
             <Search className="pointer-events-none absolute top-1/2 -translate-y-1/2 left-3 size-4 text-muted-foreground" />
             <Input
               className="pl-9"
-              aria-label="搜索"
-              placeholder={placeholder || "搜索商品、SKU 或追踪号"}
+              aria-label={t("搜索")}
+              placeholder={placeholder || t("搜索商品、SKU 或追踪号")}
               value={q}
               onChange={(e) => set({ q: e.target.value })}
             />
           </div>
           {more}
           <Pick
-            label="筛选"
+            label={t("筛选")}
             v={filter}
-            list={[{ value: "", label: all }, ...options]}
+            list={[{ value: "", label: all ?? t("全部仓库") }, ...options]}
             set={(filter) => set({ filter })}
           />
           {filtered && (
             <Button variant="ghost" size="sm" onClick={clear}>
-              清空筛选
+              {t("清空筛选")}
             </Button>
           )}
         </Toolbar>
@@ -477,17 +509,19 @@ export function Records<T>({
                 <PackageOpen />
                 <EmptyHeader>
                   <EmptyTitle>
-                    {filtered ? "没有匹配的记录" : "暂无记录"}
+                    {filtered ? t("没有匹配的记录") : t("暂无记录")}
                   </EmptyTitle>
                   <EmptyDescription>
                     {filtered
-                      ? "请调整关键词或筛选条件。"
-                      : "有新记录后将显示在这里。"}
+                      ? t("请调整关键词或筛选条件。")
+                      : t("有新记录后将显示在这里。")}
                   </EmptyDescription>
                 </EmptyHeader>
               </Empty>
             )}
-            <div className="foot">共 {data.total} 条记录</div>
+            <div className="foot">
+              {t("共 {count} 条记录", { count: data.total })}
+            </div>
           </div>
         )}
       </ListPanel>

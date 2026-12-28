@@ -1,10 +1,13 @@
 import { defineTable } from "arcubase/server"
 import { v } from "arcubase/values"
+import { attachment } from "../lib/attachments.js"
 export const returnsTables = {
   returns: defineTable({
     orderId: v.id("orders"),
     requestKey: v.string(),
+    evidence: v.optional(attachment),
     status: v.union(
+      v.literal("withdrawn"),
       v.literal("requested"),
       v.literal("approved"),
       v.literal("rejected"),

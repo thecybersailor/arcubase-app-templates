@@ -5,3 +5,7 @@ dist
 .env
 .env.local
 .local-artifacts
+
+.next/
+next-env.d.ts
+*.tsbuildinfo

@@ -1,6 +1,7 @@
+import { useI18n } from "../i18n";
 import { useRef, useState } from "react";
 import { format, parseISO } from "date-fns";
-import { zhCN } from "react-day-picker/locale";
+import { enUS, zhCN } from "react-day-picker/locale";
 import { CalendarDays } from "lucide-react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -28,6 +29,8 @@ export function DateField({
   "aria-label": label,
   onValueChange,
 }: DateFieldProps) {
+  const { t: tr, locale } = useI18n();
+
   const trigger = useRef<HTMLButtonElement>(null);
   const [local, setLocal] = useState(defaultValue);
   const current = value ?? local;
@@ -75,14 +78,14 @@ export function DateField({
           {current
             ? current.replace("T", " ")
             : timed
-              ? "选择日期时间"
-              : "选择日期"}
+              ? tr("选择日期时间")
+              : tr("选择日期")}
         </span>
       </PopoverTrigger>
       {/* Keep constraint validation and FormData working without a native picker. */}
       <input
         type="text"
-        aria-label={label ?? "日期"}
+        aria-label={label ?? tr("日期")}
         tabIndex={-1}
         name={name}
         className="pointer-events-none absolute! size-px! min-h-0! border-0! p-0! opacity-0"
@@ -92,7 +95,7 @@ export function DateField({
         ref={(el) => {
           el?.setCustomValidity(
             current && min && current < min
-              ? "日期不能早于 " + min.replace("T", " ")
+              ? tr("日期不能早于 ") + min.replace("T", " ")
               : "",
           );
         }}
@@ -110,7 +113,7 @@ export function DateField({
       >
         <Calendar
           mode="single"
-          locale={zhCN}
+          locale={locale === "en-US" ? enUS : zhCN}
           selected={selected}
           defaultMonth={
             selected ?? (minimum && minimum > new Date() ? minimum : undefined)
@@ -124,10 +127,10 @@ export function DateField({
         />
         {timed && (
           <div className="flex items-center justify-between border-t px-3 py-2">
-            <span className="text-sm text-muted-foreground">时间</span>
+            <span className="text-sm text-muted-foreground">{tr("时间")}</span>
             <div className="flex items-center gap-2">
-              {["小时", "分钟"].map((part, i) => (
-                <span key={part} className="flex items-center gap-2">
+              {[tr("小时"), tr("分钟")].map((part, i) => (
+                <span key={i} className="flex items-center gap-2">
                   {i === 1 && ":"}
                   <Input
                     aria-label={part}
@@ -166,7 +169,7 @@ export function DateField({
             variant="ghost"
             onClick={() => commit("")}
           >
-            清空
+            {tr("清空")}
           </Button>
           {timed ? (
             <Button
@@ -175,7 +178,7 @@ export function DateField({
               disabled={!canApply}
               onClick={() => commit(draft)}
             >
-              确定
+              {tr("确定")}
             </Button>
           ) : (
             <Button
@@ -185,7 +188,7 @@ export function DateField({
               disabled={minimum && minimum > new Date()}
               onClick={() => commit(format(new Date(), "yyyy-MM-dd"))}
             >
-              今天
+              {tr("今天")}
             </Button>
           )}
         </div>

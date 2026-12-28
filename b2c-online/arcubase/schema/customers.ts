@@ -11,5 +11,6 @@ export const customersTables = {
   customerAddresses: defineTable({
     customerId: v.id("customers"),
     address: address,
+    preferred: v.optional(v.boolean()),
   }).index("by_customerId", ["customerId"]),
 }

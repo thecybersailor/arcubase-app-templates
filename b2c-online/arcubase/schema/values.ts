@@ -15,7 +15,12 @@ export const components = v.array(
   v.object({
     step: v.string(),
     version: v.string(),
-    stage: v.union(v.literal("base"), v.literal("discount"), v.literal("shipping")),
+    stage: v.union(
+      v.literal("base"),
+      v.literal("discount"),
+      v.literal("shipping"),
+      v.literal("tax"),
+    ),
     basisJson: v.string(),
     basisMinor: v.int64(),
     deltaMinor: v.int64(),

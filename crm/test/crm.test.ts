@@ -364,7 +364,7 @@ test("Transfer approval workflow end-to-end: request, concurrent block, reject, 
   });
   assert.equal(approved.status, "completed");
 
-  for (const instance of ["organization", "permissions", "leadTags", "customerTags", "transferWorkflow"]) {
+  for (const instance of ["organization", "permissions", "tags", "transferWorkflow"]) {
     assert.ok(env.calls.some((call) => call.instance === instance), instance);
   }
   assert.ok(env.calls.some(({ method, args }) => method === "getMemberByIdentity" && args.identityKey === ID_MANAGER.tokenIdentifier));
@@ -484,14 +484,14 @@ test("Direct customer transfer with cascadeOpenLeads, activities & last-admin pr
   );
 });
 
-test("Tag instances isolate identical target IDs", async () => {
+test("Tag systems isolate identical target IDs", async () => {
   const env = createTestEnv();
   const ctx = env.ctxAs(ID_ADMIN);
   const targetId = "shared";
-  await ctx.runMutation(components.leadTags.api.set, { targetId, tags: ["lead"] });
-  await ctx.runMutation(components.customerTags.api.set, { targetId, tags: ["customer"] });
-  assert.deepEqual(await ctx.runQuery(components.leadTags.api.get, { targetId }), ["lead"]);
-  assert.deepEqual(await ctx.runQuery(components.customerTags.api.get, { targetId }), ["customer"]);
+  await ctx.runMutation(components.tags.api.set, { system: "leads", targetId, tags: ["lead"] });
+  await ctx.runMutation(components.tags.api.set, { system: "customers", targetId, tags: ["customer"] });
+  assert.deepEqual(await ctx.runQuery(components.tags.api.get, { system: "leads", targetId }), ["lead"]);
+  assert.deepEqual(await ctx.runQuery(components.tags.api.get, { system: "customers", targetId }), ["customer"]);
 });
 
 test("CRM settings join organization and permission data and keep both tag dictionaries separate", async () => {
@@ -526,6 +526,30 @@ test("Initialization and session checks batch grants by role and member", async 
   assert.deepEqual(me.permissions["crm.role.manage"], { allowed: false, scopes: [] });
 });
 
+test("CRM lists and details preserve tag assignment order", async () => {
+  const env = createTestEnv();
+  await env.call(demo.seed, env.ctxAs(null, { dev: true }), {});
+  const admin = env.ctxAs(ID_ADMIN);
+  const tags = ["Zulu", "Alpha"];
+  const lead = await env.call(leads.create, admin, {
+    type: "lead", name: "Tagged lead", expectedAmount: 0, tags,
+  });
+  await env.call(leads.create, admin, {
+    type: "lead", name: "Tagged pool", expectedAmount: 0, ownerMemberId: null, tags,
+  });
+  const customer = await env.call(customers.create, admin, {
+    name: "Tagged customer", primaryContact: { name: "Alex", phone: "123" }, tags,
+  });
+
+  assert.deepEqual({
+    leads: (await env.call(leads.list, admin, { q: "Tagged lead" }))[0].tags,
+    customers: (await env.call(customers.list, admin, { q: "Tagged customer" }))[0].tags,
+    pool: (await env.call(pool.list, admin, { q: "Tagged pool" }))[0].tags,
+    leadDetail: (await env.call(leads.get, admin, lead)).tags,
+    customerDetail: (await env.call(customers.get, admin, customer)).tags,
+  }, { leads: tags, customers: tags, pool: tags, leadDetail: tags, customerDetail: tags });
+});
+
 test("CRM lists request tags once for scoped records and preserve filtering", async () => {
   const env = createTestEnv();
   await env.call(demo.seed, env.ctxAs(null, { dev: true }), {});
@@ -535,7 +559,7 @@ test("CRM lists request tags once for scoped records and preserve filtering", as
   const owned = await env.call(leads.list, sales, {});
   const companies = await env.call(customers.list, admin, {});
   const unassigned = await env.call(pool.list, admin, {});
-  const queries = env.calls.slice(offset).filter(({ instance }) => instance.endsWith("Tags"));
+  const queries = env.calls.slice(offset).filter(({ instance }) => instance === "tags");
   assert.equal(queries.length, 3);
   for (const [i, rows] of [owned, companies, unassigned].entries()) {
     assert.deepEqual(new Set(queries[i].args.targetIds as string[]), new Set(rows.map((row) => row._id)));

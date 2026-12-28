@@ -37,12 +37,12 @@ export function mul(x: string, y: string) {
   return render(a.n * b.n, a.scale + b.scale);
 }
 
-export function money(value: string) {
+export function money(value: string, locale = "zh-CN") {
   const { n, scale } = parts(value);
   const [whole, fraction = ""] = render(n < 0n ? -n : n, scale).split(".");
   return (
     (n < 0n ? "-¥" : "¥") +
-    BigInt(whole).toLocaleString("zh-CN") +
+    BigInt(whole).toLocaleString(locale) +
     "." +
     fraction.padEnd(2, "0")
   );

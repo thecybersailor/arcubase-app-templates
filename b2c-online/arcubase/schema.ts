@@ -1,3 +1,7 @@
+import { experienceTables } from "./schema/experience.js"
+import { aftercareTables } from "./schema/aftercare.js"
+import { benefitsTables } from "./schema/benefits.js"
+import { careTables } from "./schema/care.js"
 import { defineSchema } from "arcubase/server"
 import { shopTables } from "./schema/shop.js"
 import { customersTables } from "./schema/customers.js"
@@ -10,6 +14,10 @@ import { paymentsTables } from "./schema/payments.js"
 import { walletTables } from "./schema/wallet.js"
 import { serviceTables } from "./schema/service.js"
 export default defineSchema({
+  ...experienceTables,
+  ...aftercareTables,
+  ...benefitsTables,
+  ...careTables,
   ...shopTables,
   ...customersTables,
   ...productsTables,

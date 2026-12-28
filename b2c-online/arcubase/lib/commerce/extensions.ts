@@ -90,7 +90,10 @@ export const catalogPrice: PriceCalculator = {
       key: line.key,
       basisMinor: line.unitPriceMinor,
       deltaMinor: line.unitPriceMinor * line.quantity,
-      basisJson: JSON.stringify({ quantity: line.quantity.toString() }),
+      basisJson: JSON.stringify(
+        { quantity: line.quantity, ...line.priceBasis },
+        (_, value) => (typeof value === "bigint" ? String(value) : value),
+      ),
     })),
 }
 export const freezeFunds = bindAction({

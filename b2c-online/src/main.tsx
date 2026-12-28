@@ -1,7 +1,8 @@
+import { UserMenu } from "./components/UserMenu.js";
 import { Card } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { useI18n, LanguageProvider, LanguageSwitch } from "./i18n";
+import { useI18n, LanguageProvider } from "./i18n";
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { ServiceProvider } from "@arcubase-packages/auth-react/arcubase";
@@ -20,6 +21,7 @@ import {
 import { ArcubaseReactClient, useArcubaseAuth, useQuery } from "arcubase/react";
 import { getFunctionName } from "arcubase/server";
 import { api } from "../arcubase/_generated/api";
+import { McpConnect } from "./components/McpConnect";
 import { Workspace } from "./Workspace";
 import type { Snapshot } from "./ui";
 import "./index.css";
@@ -29,7 +31,7 @@ function Message({ children }: { children: ReactNode }) {
   return (
     <main className="gate">
       <Card className="block">
-        <LanguageSwitch />
+        <UserMenu />
         <h1>{t("Merchant sign in")}</h1>
         {typeof children === "string" ? t(children) : children}
       </Card>
@@ -71,19 +73,38 @@ class Boundary extends Component<{ children: ReactNode; leave?: () => void }> {
 }
 
 function Live({
+  auth,
   client,
   leave,
 }: {
   client: ArcubaseReactClient;
   leave: () => void;
+  auth: ServiceClient;
 }) {
   const data = useQuery(api.admin.snapshot, {});
   if (!data) return <Message>Checking staff access…</Message>;
+  if (
+    location.pathname === "/mcp-connect" &&
+    new URLSearchParams(location.search).has("request")
+  ) {
+    const user = auth.getSession()?.user;
+    return (
+      <McpConnect
+        authClient={auth}
+        member={user?.username || user?.email || user?.id || ""}
+        shop={data.shops[0]?.name}
+        role={data.role}
+      />
+    );
+  }
   return (
     <Workspace
+      authClient={auth}
       key={data.role}
       data={data}
+      query={client.query.bind(client)}
       run={client.mutation.bind(client)}
+      action={client.action.bind(client)}
       leave={leave}
     />
   );
@@ -152,7 +173,7 @@ function Gate({
   }
   return (
     <Boundary leave={leave}>
-      <Live client={client} leave={leave} />
+      <Live auth={auth} client={client} leave={leave} />
     </Boundary>
   );
 }
@@ -201,6 +222,12 @@ function Demo() {
   return (
     <Workspace
       data={data}
+      query={(ref, args) => demo(getFunctionName(ref).replace(":", "."), args)}
+      action={async (ref, args) => {
+        const result = await demo(getFunctionName(ref).replace(":", "."), args);
+        await load();
+        return result;
+      }}
       run={async (ref, args) => {
         const result = await demo(getFunctionName(ref).replace(":", "."), args);
         await load();
@@ -216,7 +243,14 @@ function start() {
     VITE_AUTH_ISSUER: issuer,
     VITE_AUTH_CLIENT_ID: clientId,
   } = import.meta.env;
-  if (import.meta.env.DEV && !url && !issuer && !clientId) return <Demo />;
+  if (
+    location.pathname !== "/mcp-connect" &&
+    import.meta.env.DEV &&
+    !url &&
+    !issuer &&
+    !clientId
+  )
+    return <Demo />;
   if (!url || !issuer || !clientId)
     return (
       <Message>

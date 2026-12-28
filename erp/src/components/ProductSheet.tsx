@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n.js";
 import { useState } from "react";
 import { useMutation } from "arcubase/react";
 import { api } from "../../arcubase/_generated/api.js";
@@ -18,6 +19,7 @@ import {
 } from "./Records.js";
 
 export function ProductSheet() {
+  const { t } = useI18n();
   const { id, request, go } = useWorkspace();
   const state = useView(
     "products",
@@ -47,20 +49,20 @@ export function ProductSheet() {
           tracking: kind === "stock" ? tracking : "none",
           specs,
         }),
-      (r) => go("/products/" + r.templateId, "已保存 " + name),
+      (r) => go("/products/" + r.templateId, ["已保存 {name}", { name: name }]),
     );
   }
   if (id)
     return (
-      <Panel title={p?.name || "商品详情"}>
+      <Panel title={p?.name || t("商品详情")}>
         {!p ? (
           <Loading state={state} detail />
         ) : (
           <>
             <div>
-              {types[p.kind]}　·　{p.unit}　·　{tracks[p.tracking]}
+              {t(types[p.kind])}　·　{p.unit}　·　{t(tracks[p.tracking])}
             </div>
-            <h3>商品规格 · {p.skus.length} 个 SKU</h3>
+            <h3>{t("商品规格 · {count} 个 SKU", { count: p.skus.length })}</h3>
             {p.skus.map((s) => (
               <section key={s.skuId}>
                 <Product sku={{ ...s, name: p.name }} />
@@ -71,42 +73,42 @@ export function ProductSheet() {
       </Panel>
     );
   return (
-    <Panel title="新建商品">
-      <Field name="商品名称">
+    <Panel title={t("新建商品")}>
+      <Field name={t("商品名称")}>
         <Input value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
       <div className="pair">
-        <Field name="商品类型">
+        <Field name={t("商品类型")}>
           <Pick
             v={kind}
             set={(v) => setKind(v as keyof typeof types)}
-            list={choices(types)}
-            label="商品类型"
+            list={choices(types, t)}
+            label={t("商品类型")}
           />
         </Field>
-        <Field name="计量单位">
+        <Field name={t("计量单位")}>
           <Input value={unit} onChange={(e) => setUnit(e.target.value)} />
         </Field>
       </div>
       {kind === "stock" && (
-        <Field name="追踪方式">
+        <Field name={t("追踪方式")}>
           <Pick
             v={tracking}
             set={(v) => setTracking(v as keyof typeof tracks)}
-            list={choices(tracks)}
-            label="追踪方式"
+            list={choices(tracks, t)}
+            label={t("追踪方式")}
           />
         </Field>
       )}
-      <Field name="规格（可选）">
+      <Field name={t("规格（可选）")}>
         <Input
-          placeholder="如 黑色，白色"
+          placeholder={t("如 黑色，白色")}
           value={variants}
           onChange={(e) => setVariants(e.target.value)}
         />
-        <small>多个规格用逗号分隔，留空自动生成默认 SKU。</small>
+        <small>{t("多个规格用逗号分隔，留空自动生成默认 SKU。")}</small>
       </Field>
-      <Actions label="保存商品" submit={save} />
+      <Actions label={t("保存商品")} submit={save} />
     </Panel>
   );
 }

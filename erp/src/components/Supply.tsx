@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n.js";
 import { useMutation } from "arcubase/react";
 import { api } from "../../arcubase/_generated/api.js";
 import type { Id } from "../../arcubase/_generated/dataModel.js";
@@ -25,6 +26,7 @@ export function Supply({
   qty: string;
   prior?: string;
 }) {
+  const { t } = useI18n();
   const { page } = useWorkspace();
   const state = useView(
     "stock",
@@ -34,7 +36,7 @@ export function Supply({
   if (sku.kind !== "stock")
     return (
       <span className="text-xs">
-        {sku.kind === "service" ? "无需收发" : "不计库存"}
+        {sku.kind === "service" ? t("无需收发") : t("不计库存")}
       </span>
     );
   if (!state.data) return <Loading state={state} />;
@@ -44,16 +46,16 @@ export function Supply({
   const gap = sub(qty, remaining);
   return (
     <span className="text-xs">
-      可用 {available} · 预测 {rows[0]?.forecast ?? "0"}{" "}
+      {t("可用")} {available} {t("· 预测")} {rows[0]?.forecast ?? "0"}{" "}
       {page === "sales" && positive(qty) && remaining !== available && (
         <span className="block">
-          本行可预占 {positive(gap) ? remaining : qty} {sku.unit}
+          {t("本行可预占")} {positive(gap) ? remaining : qty} {sku.unit}
         </span>
       )}
       {page !== "purchase" && positive(qty) && positive(gap) && (
         <strong className="warn block">
-          库存不足 · 缺 {gap} {sku.unit}
-          {page === "sales" ? "，仍可确认" : ""}
+          {t("库存不足 · 缺")} {gap} {sku.unit}
+          {page === "sales" ? t("，仍可确认") : ""}
         </strong>
       )}
     </span>

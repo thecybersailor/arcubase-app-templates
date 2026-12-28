@@ -10,7 +10,15 @@ The [Arcubase application](arcubase/arcubase.config.ts) installs five backend in
 | `permissions` | Roles, grants and sales ownership scope | [Authorization](arcubase/lib/authz.ts), [orders](arcubase/lib/orders.ts) |
 | `purchaseWorkflow` | Purchase approval tasks and snapshots | [Approval workflow](arcubase/lib/purchaseWorkflow.ts) |
 | `idempotency` | Request receipts and input checks on retry | [Submission](arcubase/lib/idempotency.ts), [lookup](arcubase/requests.ts) |
-| `auditlog` | Access, refusal, posting and negative stock records | [Audit](arcubase/lib/audit.ts) |
+| `auditlog` | Access, refusal, posting and negative stock records with source `erp` and result `success` or `failed` | [Audit](arcubase/lib/audit.ts) |
+
+## Interface language
+
+On the sign-in screen and in the workspace, select the user icon to open the menu and [choose a language](src/components/UserMenu.tsx). The menu indicates the current language. In the workspace, look at the bottom left of the sidebar. If the sidebar is hidden, open the navigation menu first.
+
+The app saves the choice in this browser under `arcubase.erp.locale`. With no saved preference, a Chinese browser locale selects Simplified Chinese. Other locales select English.
+
+The [interface labels](src/locales/app.ts) and [MCP authorization messages](src/locales/mcp.ts) change without a page reload. Names, notes and other business data keep their original text.
 
 ## Directory Layout
 
@@ -27,6 +35,8 @@ Use [.env.example](.env.example) for public browser settings only. Enable only s
 ## Local Demo
 
 Use Node.js 24 and a **fresh, isolated** working directory. In the first terminal, start the local development instance and leave it running. On first startup the provider needs the variables configured in the next step.
+
+The [package manifest](package.json) selects the `latest` tag for Arcubase libraries and components from the [public npm registry](.npmrc). Install the [locked versions](package-lock.json) in the template directory.
 
 ```sh
 npm ci

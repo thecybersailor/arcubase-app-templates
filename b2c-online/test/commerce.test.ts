@@ -296,3 +296,16 @@ test("product option keys follow product order and tracking is idempotent", () =
   }))
   assert.deepEqual(retail.uniqueTrackingEvents(events, ["1"]), [events[1]])
 })
+
+test("post-discount tax is classified separately from the catalog subtotal", async () => {
+  const result = await retail.runPricing(
+    { ...quote, lines: [{ ...line, taxBps: 500n }] },
+    calculators(),
+  )
+  const parts = result.items[0].components
+  assert.equal(parts.find((c) => c.step === "marketTax")?.stage, "tax")
+  assert.equal(
+    parts.filter((c) => c.stage === "base").reduce((n, c) => n + c.deltaMinor, 0n),
+    result.itemsMinor,
+  )
+})

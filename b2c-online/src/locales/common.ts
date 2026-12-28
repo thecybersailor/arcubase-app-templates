@@ -1,5 +1,38 @@
 export const commonZh: Record<string, string> = {
+  "Staff access": "员工权限",
+  "Grant access": "授权员工",
+  "Token identifier": "身份令牌标识",
+  "Use the verified issuer and subject, separated by |.":
+    "填写已核实的令牌签发方和用户主体标识，中间用 | 分隔。",
+  "Confirm access change": "确认变更员工权限",
+  "Save staff": "保存员工权限",
+  "Edit the existing staff member below.": "请在下方编辑该员工的现有权限。",
+  "Invalid staff change": "员工身份标识无效，或正在修改自己的权限。",
+  Role: "员工角色",
+  "Save location": "保存地点",
+  "View product: {title}": "查看商品「{title}」",
+  "Lower numbers are used first for fulfillment. Ties are sorted by location code.":
+    "优先级数值较小的地点优先供货，数值相同时按地点代码排序。",
+  Priority: "优先级",
+  "Location has pending fulfillment orders":
+    "该地点有待处理的履约单，无法停用。",
+  "Location has committed or backordered inventory":
+    "该地点有已占用库存或欠货，无法停用。",
+  "Location is referenced by a variant offer, route or customer price":
+    "商品规格的地点报价、配送线路或客户专享价仍引用该地点，无法停用。",
+  Backordered: "欠货",
+  "Not tracked": "未跟踪库存",
+  "Save collection": "保存商品系列",
+  "Save discount": "保存折扣",
+  "User menu": "用户菜单",
+  Language: "语言",
   "Merchant · Arcubase": "商家后台 · Arcubase",
+  "Merchant workspace": "商家后台",
+  "Business management": "业务管理",
+  "Store manager": "店铺管理员",
+  "Fulfillment staff": "履约人员",
+  "User menu, {name}": "用户菜单，{name}",
+  "MCP & Agents": "MCP与智能体",
   "Merchant sign in": "商家登录",
   "Unable to open this store. Check your connection and staff access.":
     "无法打开店铺，请检查网络连接和员工权限。",
@@ -33,6 +66,7 @@ export const commonZh: Record<string, string> = {
   Content: "内容",
   "Online Store": "在线商店",
   Settings: "设置",
+  Benefits:"会员与营销",Aftercare:"售后申请",Banners:"首页横幅",Reviews:"商品评价",Invoices:"发票管理",
   "Toggle menu": "切换菜单",
   "Open search": "打开搜索",
   "Dismiss menu": "收起菜单",
@@ -59,6 +93,9 @@ export const commonZh: Record<string, string> = {
   "Adjust inventory": "调整库存",
   "Customer details": "客户详情",
   "Support ticket": "客服工单",
+  "Your access is managed by another manager.":
+    "请由另一位店铺管理员修改你的权限。",
+  "Gateway query requested": "已提交网关查询请求",
   "Changes saved": "更改已保存",
   "Discard unsaved changes?": "放弃未保存的更改并离开此页？",
   "Keep editing": "继续编辑",

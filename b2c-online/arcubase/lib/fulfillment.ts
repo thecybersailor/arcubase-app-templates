@@ -1,8 +1,11 @@
+import { enqueueEvent } from "../integrations.js"
+import { claimedUnits, claimsFor, checkDispatch, confirmShipment } from "./aftercare.js"
+import { attachment, checkAttachment } from "./attachments.js"
 import { fulfillmentSteps } from "../extensions/registry.js"
 import { v, type ObjectType } from "arcubase/values"
 import type { MutationCtx } from "../_generated/server.js"
 import type { Id, Doc } from "../_generated/dataModel.js"
-import { internal } from "../_generated/api.js"
+import { components, internal } from "../_generated/api.js"
 import { check, staff, ownOrder, digest } from "./access.js"
 import { assertAmount, assertQuantity, runFulfillment } from "./commerce/index.js"
 import { tracker, trackingProvider } from "../extensions/tracking.js"
@@ -20,6 +23,7 @@ export const shipArgs = {
   ),
 }
 export const requestReturnArgs = {
+  evidence: v.optional(attachment),
   orderId: v.id("orders"),
   guestToken: v.optional(v.string()),
   requestKey: v.string(),
@@ -36,26 +40,53 @@ export const receiveReturnArgs = {
   items: v.array(v.object({ returnLineId: v.id("returnLines"), restockedQuantity: v.int64() })),
 }
 
+export function stockClaims(line: Doc<"fulfillmentOrderLines">) {
+  if (line.untracked) return []
+  return line.parts ?? [{ inventoryLevelId: line.inventoryLevelId, quantity: 1n }]
+}
+
 async function inventory(
   ctx: MutationCtx,
   task: Doc<"fulfillmentOrders">,
   line: Doc<"fulfillmentOrderLines">,
 ) {
   const source = await ctx.db.get("orderLines", line.orderLineId)
-  const level = await ctx.db.get("inventoryLevels", line.inventoryLevelId)
-  check(
-    source?.orderId === task.orderId &&
+  check(source?.orderId === task.orderId, "Unknown order line")
+  const claims = stockClaims(line)
+  check((source.bundle?.length ?? 0) === (line.parts?.length ?? 0), "Incomplete set")
+  const stocks = []
+  const pending = line.backordered ?? 0n
+  const reserved = assertAmount(line.quantity - line.fulfilledQuantity - pending)
+  let ready = line.quantity - line.fulfilledQuantity
+  for (const [i, claim] of claims.entries()) {
+    const level = await ctx.db.get("inventoryLevels", claim.inventoryLevelId)
+    const part = source.bundle?.[i]
+    check(
       level?.locationId === task.locationId &&
-      level.variantId === source.variantId,
-    "Fulfillment inventory mismatch",
-  )
-  return level
+        level.variantId === (part?.variantId ?? source.variantId) &&
+        claim.quantity === (part?.quantity ?? 1n),
+      "Fulfillment inventory mismatch",
+    )
+    const extra = assertAmount(level.onHand - level.committed)
+    check(
+      level.committed >= reserved * claim.quantity && (level.backordered ?? 0n) >= pending,
+      "Stock commitment exceeded",
+    )
+    if (pending > extra) ready = reserved + extra
+    stocks.push({ level, units: claim.quantity })
+  }
+  return { stocks, ready, reserved }
 }
 
 export async function shipHandler(ctx: MutationCtx, args: ObjectType<typeof shipArgs>) {
   await staff(ctx, true)
   const { db } = ctx
-  const { fulfillmentOrderId, requestKey, carrier, trackingNumber, lines } = args
+  const { fulfillmentOrderId, requestKey, lines } = args
+  const task = await db.get("fulfillmentOrders", fulfillmentOrderId)
+  const local = task?.mode === "pickup" || task?.mode === "none"
+  const carrier = local ? (task.mode === "pickup" ? "Pickup" : "No shipping") : args.carrier
+  const key = digest([fulfillmentOrderId, requestKey])
+  const trackingNumber = local ? key.slice(0, 16) : args.trackingNumber
   check(
     requestKey.trim() &&
       carrier.trim() &&
@@ -64,36 +95,38 @@ export async function shipHandler(ctx: MutationCtx, args: ObjectType<typeof ship
       trackingNumber === trackingNumber.trim(),
     "Invalid shipment",
   )
-  const existing = await db
-    .query("fulfillments")
-    .withIndex("by_fulfillmentOrderId_requestKey", (q) =>
-      q.eq("fulfillmentOrderId", fulfillmentOrderId).eq("requestKey", requestKey),
-    )
-    .unique()
-  if (existing) {
-    const saved = await db
-      .query("fulfillmentLines")
-      .withIndex("by_fulfillmentId_fulfillmentOrderLineId", (q) =>
-        q.eq("fulfillmentId", existing._id),
-      )
-      .collect()
-    const canonical = (rows: typeof lines) =>
-      digest(rows.map((row) => [row.fulfillmentOrderLineId, row.quantity]).sort())
+  const requestDigest = digest([
+    carrier,
+    trackingNumber,
+    lines.map((row) => [row.fulfillmentOrderLineId, row.quantity]).sort(),
+  ])
+  const receipt = await ctx.runMutation(components.idempotency.api.begin, {
+    scope: "fulfillment",
+    operation: "ship",
+    key,
+  })
+  if (receipt.status === "replayed") {
+    const result: unknown = receipt.result
     check(
-      existing.carrier === carrier &&
-        existing.trackingNumber === trackingNumber &&
-        canonical(saved) === canonical(lines),
+      result &&
+        typeof result === "object" &&
+        "requestDigest" in result &&
+        result.requestDigest === requestDigest &&
+        "fulfillmentId" in result &&
+        typeof result.fulfillmentId === "string",
       "Shipment request conflict",
     )
-    return existing._id
+    const id = await db.normalizeId("fulfillments", result.fulfillmentId)
+    check(id, "Shipment request conflict")
+    return id
   }
-  const task = await db.get("fulfillmentOrders", fulfillmentOrderId)
   check(
     task && (await db.get("locations", task.locationId))?.active,
     "Invalid fulfillment location",
   )
   const order = await db.get("orders", task.orderId)
   check(order?.status === "open", "Order unavailable for shipping")
+  await checkDispatch(ctx, order._id)
   const payments = await db
     .query("payments")
     .withIndex("by_orderId", (q) => q.eq("orderId", order._id))
@@ -109,14 +142,14 @@ export async function shipHandler(ctx: MutationCtx, args: ObjectType<typeof ship
     .collect()
   const details = []
   for (const line of tasks) {
-    const level = await inventory(ctx, task, line)
+    const { ready } = await inventory(ctx, task, line)
     details.push({
       key: line._id,
       quantity: line.quantity,
       fulfilledQuantity: line.fulfilledQuantity,
-      locationId: level.locationId,
-      onHand: level.onHand,
-      committed: level.committed,
+      locationId: task.locationId,
+      onHand: ready,
+      committed: ready,
     })
   }
   const plan = await runFulfillment(
@@ -132,13 +165,14 @@ export async function shipHandler(ctx: MutationCtx, args: ObjectType<typeof ship
     },
     fulfillmentSteps,
   )
-  const automatic = trackingProvider !== "manual"
+  const provider = local ? "manual" : trackingProvider
+  const automatic = provider !== "manual"
   if (automatic) tracker(trackingProvider)
   const duplicate = await db
     .query("fulfillments")
     .withIndex("by_trackingProvider_carrier_trackingNumber", (q) =>
       q
-        .eq("trackingProvider", trackingProvider)
+        .eq("trackingProvider", provider)
         .eq("carrier", carrier)
         .eq("trackingNumber", trackingNumber),
     )
@@ -150,7 +184,7 @@ export async function shipHandler(ctx: MutationCtx, args: ObjectType<typeof ship
     requestKey,
     carrier,
     trackingNumber,
-    trackingProvider,
+    trackingProvider: provider,
     shippedAt,
     ...(automatic
       ? { trackingState: "pending" as const, nextCheckAt: shippedAt }
@@ -159,16 +193,20 @@ export async function shipHandler(ctx: MutationCtx, args: ObjectType<typeof ship
   const byId = new Map(tasks.map((t) => [t._id, t]))
   for (const line of lines) {
     const taskLine = byId.get(line.fulfillmentOrderLineId)!
-    const level = await inventory(ctx, task, taskLine)
-    check(level.committed >= line.quantity, "Stock commitment exceeded")
+    const { stocks, ready, reserved } = await inventory(ctx, task, taskLine)
+    check(ready >= line.quantity, "Stock commitment exceeded")
+    const pending = line.quantity > reserved ? line.quantity - reserved : 0n
     await db.insert("fulfillmentLines", { fulfillmentId, ...line })
     await db.patch("fulfillmentOrderLines", taskLine._id, {
       fulfilledQuantity: taskLine.fulfilledQuantity + line.quantity,
+      backordered: (taskLine.backordered ?? 0n) - pending,
     })
-    await db.patch("inventoryLevels", level._id, {
-      onHand: level.onHand - line.quantity,
-      committed: level.committed - line.quantity,
-    })
+    for (const { level, units } of stocks)
+      await db.patch("inventoryLevels", level._id, {
+        onHand: assertAmount(level.onHand - line.quantity * units),
+        committed: assertAmount(level.committed - (line.quantity - pending) * units),
+        backordered: assertAmount((level.backordered ?? 0n) - pending),
+      })
   }
   if (plan.closed) await db.patch("fulfillmentOrders", task._id, { status: "closed" })
   const closed =
@@ -183,7 +221,29 @@ export async function shipHandler(ctx: MutationCtx, args: ObjectType<typeof ship
     revision: order.revision + 1n,
     status: closed ? "closed" : "open",
   })
+  if (local) {
+    await confirmShipment(
+      ctx,
+      { ...order, status: closed ? "closed" : "open" },
+      fulfillmentId,
+      true,
+    )
+  } else {
+    const days = (await db.query("receiptPolicies").unique())?.days ?? 0n
+    if (days > 0n)
+      await ctx.scheduler.runAfter(Number(days) * 86_400_000, internal.orders.autoConfirm, {
+        orderId: order._id,
+        fulfillmentId,
+      })
+  }
   if (automatic) await ctx.scheduler.runAfter(0, internal.tracking.sync, { fulfillmentId })
+  await enqueueEvent(ctx, "shipment.created", fulfillmentId)
+  await ctx.runMutation(components.idempotency.api.complete, {
+    recordId: receipt.recordId,
+    attemptCount: receipt.attemptCount,
+    result: { fulfillmentId, requestDigest },
+    ttlMs: null,
+  })
   return fulfillmentId
 }
 
@@ -201,9 +261,31 @@ async function shippedLine(ctx: MutationCtx, orderId: Id<"orders">, id: Id<"fulf
   return { shipped, line, task }
 }
 
+export async function checkShippedUnits(
+  ctx: MutationCtx,
+  orderId: Id<"orders">,
+  line: { fulfillmentLineId: Id<"fulfillmentLines">; quantity: bigint },
+  claimed: Map<Id<"fulfillmentLines">, bigint>,
+) {
+  const { db } = ctx
+  const { shipped, line: taskLine } = await shippedLine(ctx, orderId, line.fulfillmentLineId)
+  const previous = await db
+    .query("returnLines")
+    .withIndex("by_fulfillmentLineId", (q) => q.eq("fulfillmentLineId", line.fulfillmentLineId))
+    .collect()
+  let remaining = shipped.quantity - (claimed.get(line.fulfillmentLineId) ?? 0n)
+  for (const prev of previous) {
+    const prior = await db.get("returns", prev.returnId)
+    check(prior?.orderId === orderId, "Invalid return history")
+    if (prior.status !== "rejected" && prior.status !== "withdrawn") remaining -= prev.quantity
+  }
+  assertQuantity(line.quantity, remaining)
+  return taskLine.orderLineId
+}
+
 export async function requestReturnHandler(
   ctx: MutationCtx,
-  { orderId, guestToken, requestKey, lines }: ObjectType<typeof requestReturnArgs>,
+  { orderId, guestToken, requestKey, lines, evidence }: ObjectType<typeof requestReturnArgs>,
 ) {
   const order = await ownOrder(ctx, orderId, guestToken)
   const { db } = ctx
@@ -226,28 +308,23 @@ export async function requestReturnHandler(
       .collect()
     const canonical = (rows: typeof lines) =>
       digest(rows.map((l) => [l.fulfillmentLineId, l.quantity, l.reason]).sort())
-    check(canonical(saved) === canonical(lines), "Return request conflict")
+    check(
+      canonical(saved) === canonical(lines) && digest([existing.evidence]) === digest([evidence]),
+      "Return request conflict",
+    )
     return existing._id
   }
+  if (evidence) checkAttachment(evidence, "image")
+  const claimed = await claimedUnits(ctx, await claimsFor(ctx, orderId))
   for (const line of lines) {
     check(line.reason.trim(), "Missing return reason")
-    const { shipped } = await shippedLine(ctx, orderId, line.fulfillmentLineId)
-    const previous = await db
-      .query("returnLines")
-      .withIndex("by_fulfillmentLineId", (q) => q.eq("fulfillmentLineId", line.fulfillmentLineId))
-      .collect()
-    let remaining = shipped.quantity
-    for (const prev of previous) {
-      const prior = await db.get("returns", prev.returnId)
-      check(prior?.orderId === orderId, "Invalid return history")
-      if (prior.status !== "rejected") remaining -= prev.quantity
-    }
-    assertQuantity(line.quantity, remaining)
+    await checkShippedUnits(ctx, orderId, line, claimed)
   }
   const returnId = await db.insert("returns", {
     orderId,
     requestKey,
     status: "requested",
+    evidence,
   })
   for (const line of lines) await db.insert("returnLines", { ...line, returnId })
   await db.patch("orders", orderId, { revision: order.revision + 1n })
@@ -295,10 +372,12 @@ export async function receiveReturnHandler(
     assertQuantity(line.quantity, source.shipped.quantity)
     const restockedQuantity = quantities.get(line._id)!
     if (restockedQuantity) {
-      const level = await inventory(ctx, source.task, source.line)
-      await db.patch("inventoryLevels", level._id, {
-        onHand: assertAmount(level.onHand + restockedQuantity),
-      })
+      check(!source.line.untracked, "Cannot restock untracked items")
+      const { stocks } = await inventory(ctx, source.task, source.line)
+      for (const { level, units } of stocks)
+        await db.patch("inventoryLevels", level._id, {
+          onHand: assertAmount(level.onHand + restockedQuantity * units),
+        })
     }
     await db.patch("returnLines", line._id, {
       restockedQuantity,

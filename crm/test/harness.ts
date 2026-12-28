@@ -130,8 +130,7 @@ export function createTestEnv() {
       organization: "organization",
       permissions: "permissions",
       transferWorkflow: "workflow",
-      leadTags: "tags",
-      customerTags: "tags",
+      tags: "tags",
     }).map(([name, pkg]) => [name, { db: database(), pkg }]),
   );
   const calls: { instance: string; method: string; args: Record<string, unknown> }[] = [];

@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n.js";
 import { useState } from "react";
 import { useMutation } from "arcubase/react";
 import { api } from "../../arcubase/_generated/api.js";
@@ -26,6 +27,7 @@ type Draft = {
 };
 
 export function Counts() {
+  const { t } = useI18n();
   const { request, can } = useWorkspace();
   const state = useView(
     "counts",
@@ -81,14 +83,12 @@ export function Counts() {
       () => {
         select(undefined);
         clear(stockKey(r));
-        request.setMessage(
-          productName(r) +
-            " · 已应用盘点，当前在手 " +
-            actual +
-            " " +
-            r.unit +
-            (sub(actual, base) === "0" ? "，无差异，不生成移动。" : ""),
-        );
+        request.setMessage([
+          sub(actual, base) === "0"
+            ? "{name} · 已应用盘点，当前在手 {actual} {unit}，无差异，不生成移动。"
+            : "{name} · 已应用盘点，当前在手 {actual} {unit}",
+          { name: productName(r), actual, unit: r.unit },
+        ]);
       },
     );
   }
@@ -116,11 +116,11 @@ export function Counts() {
       d.actual === ""
         ? ""
         : !numeric(d.actual)
-          ? "实盘数量不能为负数"
+          ? t("实盘数量不能为负数")
           : r.tracking === "serial" &&
               sub(d.actual, "0") !== "0" &&
               sub(d.actual, "1") !== "0"
-            ? "序列号实盘只能为 0 或 1"
+            ? t("序列号实盘只能为 0 或 1")
             : "";
     return [
       <Product sku={r} />,
@@ -128,15 +128,19 @@ export function Counts() {
       editable && needsCode ? (
         <div>
           <Input
-            aria-label={"盘点" + tracks[r.tracking]}
+            aria-label={t("盘点{tracking}", {
+              tracking: t(tracks[r.tracking]),
+            })}
             className="w-32"
-            placeholder={"填写" + tracks[r.tracking]}
+            placeholder={t("填写{tracking}", {
+              tracking: t(tracks[r.tracking]),
+            })}
             value={d.code}
             onChange={(e) => patch({ code: e.target.value })}
           />
           {duplicate && (
             <small role="alert" className="text-red-700 block">
-              该追踪号已存在，请在原行盘点
+              {t("该追踪号已存在，请在原行盘点")}
             </small>
           )}
         </div>
@@ -160,7 +164,7 @@ export function Counts() {
                 });
               }}
             >
-              补录{tracks[r.tracking]}
+              {t("补录{tracking}", { tracking: t(tracks[r.tracking]) })}
             </Button>
           )}
         </div>
@@ -168,13 +172,16 @@ export function Counts() {
       <div>
         {showNum(r.base)} {r.unit}
         {stale && (
-          <small className="warn">原底数 {d.base}，请复核最新在手</small>
+          <small className="warn">
+            {t("原底数 {base}，请复核最新在手", { base: d.base })}
+          </small>
         )}
       </div>,
       editable ? (
         <div className="w-24">
           <Num
-            label={["实盘", r.warehouse, r.code, r.trackingCode]
+            placeholder={t("未填")}
+            label={[t("实盘"), r.warehouse, r.code, r.trackingCode]
               .filter(Boolean)
               .join(" ")}
             v={d.actual}
@@ -200,7 +207,7 @@ export function Counts() {
                 patch({ base: r.base, balanceVersion: r.balanceVersion })
               }
             >
-              采用最新底数
+              {t("采用最新底数")}
             </Button>
           ) : (
             <Button
@@ -217,12 +224,12 @@ export function Counts() {
                 select(key);
               }}
             >
-              应用
+              {t("应用")}
             </Button>
           )}
           {current && (
             <Button size="sm" variant="ghost" onClick={() => clear(key)}>
-              清除
+              {t("清除")}
             </Button>
           )}
         </div>

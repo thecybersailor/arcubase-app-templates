@@ -108,7 +108,7 @@ export const seed = mutation({
       createdAt: now - 86400_000 * 10,
       updatedAt: now - 86400_000 * 2,
     });
-    await ctx.runMutation(components.customerTags.api.set, { targetId: cust1, tags: ["KA大客户", "华东"] });
+    await ctx.runMutation(components.tags.api.set, { system: "customers", targetId: cust1, tags: ["KA大客户", "华东"] });
     await ctx.db.insert("contacts", {
       customerId: cust1,
       name: "赵总",
@@ -128,7 +128,7 @@ export const seed = mutation({
       createdAt: now - 86400_000 * 8,
       updatedAt: now - 86400_000 * 1,
     });
-    await ctx.runMutation(components.customerTags.api.set, { targetId: cust2, tags: ["新能源", "华北"] });
+    await ctx.runMutation(components.tags.api.set, { system: "customers", targetId: cust2, tags: ["新能源", "华北"] });
 
     // 5. 商机、线索与公海
     const opp1 = await ctx.db.insert("leads", {
@@ -149,7 +149,7 @@ export const seed = mutation({
       updatedAt: now - 3600_000 * 5,
       stageChangedAt: now - 86400_000 * 2,
     });
-    await ctx.runMutation(components.leadTags.api.set, { targetId: opp1, tags: ["重点项目", "Q1冲刺"] });
+    await ctx.runMutation(components.tags.api.set, { system: "leads", targetId: opp1, tags: ["重点项目", "Q1冲刺"] });
     await appendNote(ctx, {
       targetType: "lead",
       targetId: opp1,
@@ -175,7 +175,7 @@ export const seed = mutation({
       updatedAt: now - 3600_000 * 12,
       stageChangedAt: now - 86400_000 * 3,
     });
-    await ctx.runMutation(components.leadTags.api.set, { targetId: opp2, tags: ["渠道"] });
+    await ctx.runMutation(components.tags.api.set, { system: "leads", targetId: opp2, tags: ["渠道"] });
 
     await ctx.db.insert("leads", {
       type: "lead",

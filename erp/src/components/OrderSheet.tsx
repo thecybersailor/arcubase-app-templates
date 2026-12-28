@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n.js";
 import { useState } from "react";
 import { useMutation } from "arcubase/react";
 import { Trash2, Plus } from "lucide-react";
@@ -18,7 +19,7 @@ import {
   Notice,
   Product,
   Loading,
-  status,
+  Status,
   flow,
   productName,
 } from "./Records.js";
@@ -32,6 +33,7 @@ type Draft = {
 };
 
 function NewOrder() {
+  const { t, locale } = useI18n();
   const { page, request, go } = useWorkspace();
   const pr = page === "purchase";
   const state = useView("options", useMutation(api.options.forForm), {
@@ -42,7 +44,13 @@ function NewOrder() {
   const options = state.data;
   if (!options) return <Loading state={state} />;
   if (options.missing.length)
-    return <Notice>缺少{options.missing.join("、")}，暂时无法保存。</Notice>;
+    return (
+      <Notice>
+        {t("缺少{items}，暂时无法保存。", {
+          items: options.missing.map((item) => t(item)).join(t("、")),
+        })}
+      </Notice>
+    );
   const newLine = (): Line => ({
     skuId: options.skus[0].skuId,
     qty: "1",
@@ -64,20 +72,27 @@ function NewOrder() {
   const submit = () => {
     for (const [i, l] of lines.entries()) {
       if (!positive(l.qty))
-        return request.setError("第 " + (i + 1) + " 行数量必须大于零");
+        return request.setError([
+          "第 {line} 行数量必须大于零",
+          { line: i + 1 },
+        ]);
       if (!numeric(l.unitPrice))
-        return request.setError("第 " + (i + 1) + " 行请填写非负单价");
+        return request.setError([
+          "第 {line} 行请填写非负单价",
+          { line: i + 1 },
+        ]);
     }
     request.submit(
       pr ? "purchase.save" : "sales.save",
       (requestId) => save({ ...current, requestId }),
-      (r) => go("/" + page + "/" + r.orderId, "已保存 " + r.no),
+      (r) =>
+        go("/" + page + "/" + r.orderId, ["已保存 {name}", { name: r.no }]),
     );
   };
   const partners = options.partners.map((p) => ({
     value: p.partnerId,
     label: options.partners.some(
-      (t) => t.name === p.name && p.partnerId !== t.partnerId,
+      (other) => other.name === p.name && p.partnerId !== other.partnerId,
     )
       ? p.name + " · " + p.partnerId
       : p.name,
@@ -85,20 +100,20 @@ function NewOrder() {
   return (
     <>
       <div className="pair">
-        <Field name={pr ? "供应商" : "客户"}>
+        <Field name={pr ? t("供应商") : t("客户")}>
           <Pick
             v={partnerId}
             set={(v) => patch({ partnerId: v as Id<"partners"> })}
             list={partners}
-            label="往来方"
+            label={t("往来方")}
           />
         </Field>
-        <Field name={pr ? "收货仓" : "发货仓"}>
+        <Field name={pr ? t("收货仓") : t("发货仓")}>
           <Pick
             v={warehouseId}
             set={(v) => patch({ warehouseId: v as Id<"warehouses"> })}
             list={warehouseChoices(options.warehouses)}
-            label="仓库"
+            label={t("仓库")}
           />
         </Field>
       </div>
@@ -107,12 +122,14 @@ function NewOrder() {
         return (
           <section key={i}>
             <div className="between">
-              <b>商品行 {i + 1}</b>
+              <b>
+                {t("商品行")} {i + 1}
+              </b>
               <Button
                 variant="ghost"
                 size="icon-sm"
                 disabled={lines.length === 1}
-                title="移除商品行"
+                title={t("移除商品行")}
                 onClick={() =>
                   patch({ lines: lines.filter((_, j) => i !== j) })
                 }
@@ -121,22 +138,22 @@ function NewOrder() {
               </Button>
             </div>
             <Pick
-              label="商品规格"
+              label={t("商品规格")}
               v={l.skuId}
               list={skuChoices(options)}
               set={(v) => changeLine(i, { skuId: v as Id<"skus"> })}
             />
             <div className="pair">
-              <Field name={"数量（" + (sku?.unit ?? "") + "）"}>
+              <Field name={t("数量（{unit}）", { unit: sku?.unit ?? "" })}>
                 <Num
-                  label="数量"
+                  label={t("数量")}
                   v={l.qty}
                   set={(qty) => changeLine(i, { qty })}
                 />
               </Field>
-              <Field name="单价（元）">
+              <Field name={t("单价（元）")}>
                 <Num
-                  label="单价"
+                  label={t("单价")}
                   v={l.unitPrice}
                   set={(unitPrice) => changeLine(i, { unitPrice })}
                 />
@@ -151,7 +168,7 @@ function NewOrder() {
                   prior={prior[i]}
                 />
               )}
-              <b>{money(mul(l.qty, l.unitPrice))}</b>
+              <b>{money(mul(l.qty, l.unitPrice), locale)}</b>
             </div>
           </section>
         );
@@ -162,17 +179,20 @@ function NewOrder() {
           onClick={() => patch({ lines: [...lines, newLine()] })}
         >
           <Plus />
-          添加商品行
+          {t("添加商品行")}
         </Button>
-        <b>合计　{money(total)}</b>
+        <b>
+          {t("合计")} {money(total, locale)}
+        </b>
       </div>
-      <Actions label={pr ? "保存询价" : "保存报价"} submit={submit} />
+      <Actions label={pr ? t("保存询价") : t("保存报价")} submit={submit} />
     </>
   );
 }
 
 type Order = Data<typeof api.purchase.get> | Data<typeof api.sales.get>;
 function OrderDetail({ order: o }: { order: Order }) {
+  const { t, locale } = useI18n();
   const { page, request, can } = useWorkspace();
   const pr = page === "purchase";
   const purchase = useMutation(api.purchase.confirm);
@@ -215,7 +235,7 @@ function OrderDetail({ order: o }: { order: Order }) {
   return (
     <>
       <div className="between">
-        {status(o.status)}
+        <Status s={o.status} />
         <b>
           {o.partner}　·　{o.warehouse}
         </b>
@@ -224,16 +244,19 @@ function OrderDetail({ order: o }: { order: Order }) {
         <section key={l.orderLineId}>
           <div className="between">
             <Product sku={l} />
-            <b>{money(l.amount)}</b>
+            <b>{money(l.amount, locale)}</b>
           </div>
           <div className="between">
             <span>
-              {l.qty} {l.unit} × {money(l.unitPrice)}
+              {l.qty} {l.unit} × {money(l.unitPrice, locale)}
             </span>
             <b>
               {l.kind === "service"
-                ? "无需收发"
-                : (pr ? "净已收 " : "净已发 ") + l.net + " " + l.unit}
+                ? t("无需收发")
+                : (pr ? t("净已收") + " " : t("净已发") + " ") +
+                  l.net +
+                  " " +
+                  l.unit}
             </b>
           </div>
           {o.status === "报价" && (
@@ -248,32 +271,34 @@ function OrderDetail({ order: o }: { order: Order }) {
       ))}
       <div className="between">
         <span>
-          {"threshold" in o ? "审批阈值 " + money(o.threshold) : "订单金额"}
+          {"threshold" in o
+            ? t("审批阈值") + " " + money(o.threshold, locale)
+            : t("订单金额")}
         </span>
-        <b className="text-lg">{money(o.total)}</b>
+        <b className="text-lg">{money(o.total, locale)}</b>
       </div>
       {waiting && (
-        <Notice kind="warn">等待采购经理审批，尚未生成收货单。</Notice>
+        <Notice kind="warn">{t("等待采购经理审批，尚未生成收货单。")}</Notice>
       )}
       {o.pickings.length > 0 && (
         <>
-          <h3>关联作业</h3>
-          {o.pickings.map((t) => (
-            <section key={t.pickingId}>
+          <h3>{t("关联作业")}</h3>
+          {o.pickings.map((job) => (
+            <section key={job.pickingId}>
               <div className="between">
                 <b>
-                  {t.no} · {t.relation === "欠单" ? "欠单 · " : ""}
-                  {t.kind}
+                  {job.no} · {job.relation === "欠单" ? t("欠单") + " · " : ""}
+                  {t(job.kind)}
                 </b>
-                {status(t.status)}
+                <Status s={job.status} />
               </div>
-              {flow(t.from, t.to)}
-              {t.lines.map((l, i) => (
+              {flow(job.from, job.to)}
+              {job.lines.map((l, i) => (
                 <div key={i}>
                   {productName(l)}　
-                  {t.status === "已完成"
-                    ? "完成 " + l.actual
-                    : "预占 " + l.reserved + " / " + l.demand}{" "}
+                  {job.status === "已完成"
+                    ? t("完成") + " " + l.actual
+                    : t("预占") + " " + l.reserved + " / " + l.demand}{" "}
                   {l.unit}
                 </div>
               ))}
@@ -283,7 +308,7 @@ function OrderDetail({ order: o }: { order: Order }) {
       )}
       {actionable && (
         <Actions
-          label={!pr ? "确认销售" : waiting ? "审批通过" : "确认采购"}
+          label={!pr ? t("确认销售") : waiting ? t("审批通过") : t("确认采购")}
           submit={confirm}
         />
       )}
@@ -292,6 +317,7 @@ function OrderDetail({ order: o }: { order: Order }) {
 }
 
 export function OrderSheet() {
+  const { t } = useI18n();
   const { id, page } = useWorkspace();
   const pr = page === "purchase";
   const args = id ? { orderId: id as Id<"orders"> } : null;
@@ -304,7 +330,13 @@ export function OrderSheet() {
   const state = pr ? purchase : sales;
   return (
     <Panel
-      title={id ? state.data?.no || "订单详情" : pr ? "新建询价" : "新建报价"}
+      title={
+        id
+          ? state.data?.no || t("订单详情")
+          : pr
+            ? t("新建询价")
+            : t("新建报价")
+      }
     >
       {!id ? (
         <NewOrder />

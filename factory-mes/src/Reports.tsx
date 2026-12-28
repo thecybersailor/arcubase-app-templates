@@ -1,3 +1,4 @@
+import { useI18n } from "./i18n";
 import { Button } from "./components/ui/button";
 import { Label } from "./components/ui/label";
 import { SelectField, Choice } from "./components/select-field";
@@ -51,6 +52,8 @@ const total = (
 ) => sum(logs.map((r) => r[field]));
 const hours = (minutes: number) => Number((minutes / 60).toFixed(2));
 export function ReportLogs({ data: d, logs, run }: Props & { logs: Log[] }) {
+  const { t: tr } = useI18n();
+
   const ask = useAsk();
   const canApprove = (l: Log) =>
     has(d, "supervisor") ||
@@ -59,16 +62,16 @@ export function ReportLogs({ data: d, logs, run }: Props & { logs: Log[] }) {
   const review = async (action: string, l: Log) => {
     if (
       await ask(
-        "确认" +
-          (
-            { approve: "通过", reject: "驳回", reverse: "冲销" } as Record<
-              string,
-              string
-            >
-          )[action] +
-          "报工单 " +
-          l.no +
-          "？",
+        tr("确认{action}报工单 {no}？", {
+          action: (
+            {
+              approve: tr("通过"),
+              reject: tr("驳回"),
+              reverse: tr("冲销"),
+            } as Record<string, string>
+          )[action],
+          no: l.no,
+        }),
       )
     )
       void run(action, { reportLogId: l._id }).catch(() => {});
@@ -82,12 +85,12 @@ export function ReportLogs({ data: d, logs, run }: Props & { logs: Log[] }) {
           <Button
             variant="outline"
             onClick={async () => {
-              if (await ask("按当前工价刷新所有待审批报工记录？"))
+              if (await ask(tr("按当前工价刷新所有待审批报工记录？")))
                 void run("refreshRates", {}).catch(() => {});
             }}
           >
             <RefreshCw />
-            刷新待审批工价
+            {tr("刷新待审批工价")}
           </Button>
         )
       }
@@ -98,7 +101,7 @@ export function ReportLogs({ data: d, logs, run }: Props & { logs: Log[] }) {
           "工序",
           (l) => byId(d.workOrderOperations, l.operationId)?.processName,
         ],
-        ["员工", (l) => person(d, l.memberId)],
+        ["员工", (l) => person(tr, d, l.memberId)],
         ["良品", (l) => l.goodQty],
         ["不良", (l) => l.defectQty],
         ["工资", (l) => l.wageAmount],
@@ -107,10 +110,10 @@ export function ReportLogs({ data: d, logs, run }: Props & { logs: Log[] }) {
           (l) => (
             <>
               <Status value={status(l)} />
-              {l.late && " 补报"}
+              {l.late && tr(" 补报")}
             </>
           ),
-          (l) => labels[status(l)],
+          (l) => tr(labels[status(l)]),
         ],
         [
           "操作",
@@ -125,14 +128,14 @@ export function ReportLogs({ data: d, logs, run }: Props & { logs: Log[] }) {
                       className="link"
                       onClick={() => review("approve", l)}
                     >
-                      通过
+                      {tr("通过")}
                     </Button>
                     <Button
                       variant="outline"
                       className="link"
                       onClick={() => review("reject", l)}
                     >
-                      驳回
+                      {tr("驳回")}
                     </Button>
                   </>
                 )}
@@ -142,7 +145,7 @@ export function ReportLogs({ data: d, logs, run }: Props & { logs: Log[] }) {
                     className="link danger"
                     onClick={() => review("reverse", l)}
                   >
-                    冲销
+                    {tr("冲销")}
                   </Button>
                 )}
               </div>
@@ -155,7 +158,7 @@ export function ReportLogs({ data: d, logs, run }: Props & { logs: Log[] }) {
           "记录字段",
           (l) => l.values?.map((x) => x.name + " " + x.value).join("，"),
         ],
-        ["审批人", (l) => l.approvedBy && person(d, l.approvedBy)],
+        ["审批人", (l) => l.approvedBy && person(tr, d, l.approvedBy)],
         ["审批时间", (l) => date(l.approvedAt)],
       ]}
     />
@@ -163,6 +166,8 @@ export function ReportLogs({ data: d, logs, run }: Props & { logs: Log[] }) {
 }
 
 export function Reports(p: Props & { title: string }) {
+  const { t: tr } = useI18n();
+
   const { data: d, path, go } = p;
   const [who, setWho] = useState(""),
     [start, from] = useState(""),
@@ -188,8 +193,8 @@ export function Reports(p: Props & { title: string }) {
         during(r.endedAt) &&
         (!process || r.operationId === process) &&
         (!state || r.approval === state) &&
-        [order(r)?.no, item(r)?.name, r.no, person(d, r.memberId)].some((s) =>
-          s?.includes(query),
+        [order(r)?.no, item(r)?.name, r.no, person(tr, d, r.memberId)].some(
+          (s) => s?.includes(query),
         ),
     )
     .sort((a, b) => b.createdAt - a.createdAt);
@@ -204,13 +209,13 @@ export function Reports(p: Props & { title: string }) {
           <Find
             value={query}
             set={search}
-            hint={orderOnly ? "搜索工单或产品" : "搜索工单、产品或员工"}
+            hint={orderOnly ? tr("搜索工单或产品") : tr("搜索工单、产品或员工")}
           />
           {!orderOnly && (
             <Label>
-              员工
+              {tr("员工")}
               <SelectField value={who} onValueChange={(next) => setWho(next)}>
-                <Choice value="">全部员工</Choice>
+                <Choice value="">{tr("全部员工")}</Choice>
                 {d.members.map((x) => (
                   <Choice key={x.id} value={x.id}>
                     {x.name}
@@ -222,7 +227,7 @@ export function Reports(p: Props & { title: string }) {
         </>
       )}
       <Label>
-        开始日期
+        {tr("开始日期")}
         <DateField
           type="date"
           value={start}
@@ -230,7 +235,7 @@ export function Reports(p: Props & { title: string }) {
         />
       </Label>
       <Label>
-        结束日期
+        {tr("结束日期")}
         <DateField
           type="date"
           min={start}
@@ -241,7 +246,7 @@ export function Reports(p: Props & { title: string }) {
       {(wages || path.startsWith("/production/reports")) && (
         <>
           <Label>
-            审批日期
+            {tr("审批日期")}
             <DateField
               type="date"
               value={approval}
@@ -249,12 +254,12 @@ export function Reports(p: Props & { title: string }) {
             />
           </Label>
           <Label>
-            审批状态
+            {tr("审批状态")}
             <SelectField value={state} onValueChange={(next) => filter(next)}>
-              <Choice value="">全部</Choice>
+              <Choice value="">{tr("全部")}</Choice>
               {["pending", "approved", "rejected"].map((s) => (
                 <Choice key={s} value={s}>
-                  {labels[s]}
+                  {tr(labels[s])}
                 </Choice>
               ))}
             </SelectField>
@@ -277,26 +282,28 @@ export function Reports(p: Props & { title: string }) {
   if (mine)
     return (
       <div className="stack">
-        <h2>{d.me.name} · 报工列表</h2>
+        <h2>
+          {d.me.name} {tr("· 报工列表")}
+        </h2>
         {controls}
         <Stats
           plain
           pairs={[
             [
-              "计件工资（元）",
+              tr("计件工资（元）"),
               total(
                 paid.filter((l) => l.wageMode === "piece"),
                 "wageAmount",
               ),
             ],
             [
-              "审批 / 总计",
+              tr("审批 / 总计"),
               logs.filter((l) => l.approval === "approved").length +
                 " / " +
                 logs.length,
             ],
-            ["良品合计", total(logs, "goodQty")],
-            ["不良合计", total(logs, "defectQty")],
+            [tr("良品合计"), total(logs, "goodQty")],
+            [tr("不良合计"), total(logs, "defectQty")],
           ]}
         />
         {!logs.length && <Empty />}
@@ -313,14 +320,18 @@ export function Reports(p: Props & { title: string }) {
               {date(l.endedAt)}　{order(l)?.no}
             </p>
             <p>
-              报工 {add(l.goodQty, l.defectQty)}　良品 {l.goodQty}　不良{" "}
-              {l.defectQty}
+              {tr("报工")} {add(l.goodQty, l.defectQty)} {tr("良品")}{" "}
+              {l.goodQty} {tr("不良")} {l.defectQty}
             </p>
             <div className="ticket-foot">
               <span>
-                {l.unitRate} 元/{l.wageMode === "piece" ? "件" : "小时"}
+                {l.unitRate} {tr("元/")}
+                {l.wageMode === "piece" ? tr("件") : tr("小时")}
               </span>
-              <b>预计工资 ¥{l.wageAmount}</b>
+              <b>
+                {tr("预计工资 ¥")}
+                {l.wageAmount}
+              </b>
             </div>
           </article>
         ))}
@@ -366,7 +377,7 @@ export function Reports(p: Props & { title: string }) {
       (s) =>
         (!who || s.memberId === who) &&
         during(s.startedAt) &&
-        [person(d, s.memberId), s.orderNo, s.product].some((v) =>
+        [person(tr, d, s.memberId), s.orderNo, s.product].some((v) =>
           v?.includes(query),
         ),
     );
@@ -382,17 +393,17 @@ export function Reports(p: Props & { title: string }) {
         <>
           <Stats
             pairs={[
-              ["员工数", people.length],
-              ["工资小计（元）", total(paid, "wageAmount")],
+              [tr("员工数"), people.length],
+              [tr("工资小计（元）"), total(paid, "wageAmount")],
               [
-                "待审批（元）",
+                tr("待审批（元）"),
                 total(
                   paid.filter((l) => l.approval === "pending"),
                   "wageAmount",
                 ),
               ],
               [
-                "已审批（元）",
+                tr("已审批（元）"),
                 total(
                   paid.filter((l) => l.approval === "approved"),
                   "wageAmount",
@@ -421,7 +432,9 @@ export function Reports(p: Props & { title: string }) {
             ]}
           />
           <small>
-            工资小计包含待审批和已审批的有效报工，已驳回或已冲销的报工不计薪。
+            {tr(
+              "工资小计包含待审批和已审批的有效报工，已驳回或已冲销的报工不计薪。",
+            )}
           </small>
         </>
       );
@@ -445,7 +458,7 @@ export function Reports(p: Props & { title: string }) {
           title="工序作业记录"
           rows={sessions}
           cols={[
-            ["员工", (s) => person(d, s.memberId)],
+            ["员工", (s) => person(tr, d, s.memberId)],
             ["工单", (s) => s.orderNo],
             ["产品", (s) => s.product],
             ["工序", (s) => s.processName],
@@ -463,7 +476,7 @@ export function Reports(p: Props & { title: string }) {
           cols={[
             ["发生时间", (r) => date(r.l.endedAt)],
             ["报工单", (r) => r.l.no],
-            ["员工", (r) => person(d, r.l.memberId)],
+            ["员工", (r) => person(tr, d, r.l.memberId)],
             ["产品", (r) => item(r.l)?.name],
             ["不良原因", (r) => byId(d.defectReasons, r.reasonId)?.name],
             ["数量", (r) => r.qty],
@@ -518,7 +531,7 @@ export function Reports(p: Props & { title: string }) {
             ["计划数", (s) => s.planQty],
             ["累计良品", (s) => s.goodQty],
             ["待加工", (s) => max("0", sub(s.planQty, s.goodQty))],
-            ["状态", (s) => labels[s.status]],
+            ["状态", (s) => tr(labels[s.status])],
           ]}
         />
       );
@@ -533,7 +546,7 @@ export function Reports(p: Props & { title: string }) {
             ["计划数", (o) => o.planQty],
             ["完工数", (o) => o.finishedQty],
             ["不良数", (o) => o.defectQty],
-            ["状态", (o) => labels[o.status]],
+            ["状态", (o) => tr(labels[o.status])],
             ["计划结束", (o) => date(o.planEnd)],
             ["实际结束", (o) => date(o.actualEnd)],
           ]}
@@ -578,7 +591,7 @@ export function Reports(p: Props & { title: string }) {
             onClick={() => go("/m/scan")}
           >
             <ScanLine />
-            扫码报工
+            {tr("扫码报工")}
           </Button>
         )
       }
@@ -595,6 +608,8 @@ export function Inventory({
   go,
   title,
 }: Props & { title: string }) {
+  const { t: tr } = useI18n();
+
   const [show, inspect] = useState(""),
     [warehouseId, warehouse] = useState(""),
     [kind, choose] = useState(""),
@@ -657,14 +672,14 @@ export function Inventory({
             onClick={() => go("/inventory/post")}
           >
             <Plus />
-            库存过账
+            {tr("库存过账")}
           </Button>
         )
       }
     >
       {selected && (
         <Modal
-          title={selected.item.name + " · 库存详情"}
+          title={selected.item.name + tr(" · 库存详情")}
           close={() => inspect("")}
         >
           <div className="stack">
@@ -674,14 +689,15 @@ export function Inventory({
             </p>
             <Stats
               pairs={[
-                ["库存数量", selected.onHand],
-                ["可用数量", sub(selected.onHand, selected.reserved)],
+                [tr("库存数量"), selected.onHand],
+                [tr("可用数量"), sub(selected.onHand, selected.reserved)],
               ]}
             />
             <p>
-              安全库存 {selected.item.safetyStock} {selected.item.unit} ·
-              工艺路线{" "}
-              {byId(d.routings, selected.item.defaultRoutingId)?.name ?? "无"}
+              {tr("安全库存")} {selected.item.safetyStock} {selected.item.unit}{" "}
+              {tr("· 工艺路线")}{" "}
+              {byId(d.routings, selected.item.defaultRoutingId)?.name ??
+                tr("无")}
             </p>
           </div>
         </Modal>
@@ -689,12 +705,12 @@ export function Inventory({
       {(balance || summary) && !ledger && (
         <div className="tabs">
           {Object.entries({
-            "": "全部",
-            raw: "原料库",
-            finished: "成品库",
-            semi: "半成品",
-            line: "线边仓",
-            outsource: "外协仓",
+            "": tr("全部"),
+            raw: tr("原料库"),
+            finished: tr("成品库"),
+            semi: tr("半成品"),
+            line: tr("线边仓"),
+            outsource: tr("外协仓"),
           }).map(([k, v]) => (
             <Button
               variant="outline"
@@ -717,17 +733,17 @@ export function Inventory({
               warehouse("");
             }}
           >
-            返回余额
+            {tr("返回余额")}
           </Button>
         )}
         <Find
           value={q}
           set={search}
-          hint={docs ? "搜索库存单号" : "搜索产品名称或编号"}
+          hint={docs ? tr("搜索库存单号") : tr("搜索产品名称或编号")}
         />
         {summary && (
           <Label>
-            统计起始日期
+            {tr("统计起始日期")}
             <DateField
               type="date"
               value={since}
@@ -745,7 +761,7 @@ export function Inventory({
             ["库存单号", (r) => byId(d.stockDocs, r.docId)?.no],
             [
               "业务类型",
-              (r) => labels[byId(d.stockDocs, r.docId)?.bizType ?? ""],
+              (r) => tr(labels[byId(d.stockDocs, r.docId)?.bizType ?? ""]),
             ],
             ["仓库", (r) => byId(d.warehouses, r.warehouseId)?.name],
             ["产品", (r) => byId(d.items, r.itemId)?.name],
@@ -761,7 +777,7 @@ export function Inventory({
           )}
           cols={[
             ["单据号", (r) => r.no],
-            ["业务类型", (r) => labels[r.bizType]],
+            ["业务类型", (r) => tr(labels[r.bizType])],
             ["仓库", (r) => byId(d.warehouses, r.warehouseId)?.name],
             ["工单编号", (r) => byId(d.workOrders, r.workOrderId)?.no],
             [
@@ -770,10 +786,10 @@ export function Inventory({
                 d.stockDocLines
                   .filter((l) => l.docId === r._id)
                   .map((l) => byId(d.items, l.itemId)?.name + " × " + l.qty)
-                  .join("、"),
+                  .join(tr("、")),
             ],
             ["过账时间", (r) => date(r.postedAt)],
-            ["状态", (r) => labels[r.status]],
+            ["状态", (r) => tr(labels[r.status])],
           ]}
         />
       ) : summary ? (
@@ -827,7 +843,7 @@ export function Inventory({
                     className="link"
                     onClick={() => inspect(r._id)}
                   >
-                    详情
+                    {tr("详情")}
                   </Button>
                   <Button
                     variant="outline"
@@ -837,7 +853,7 @@ export function Inventory({
                       warehouse(r.warehouseId);
                     }}
                   >
-                    收发明细
+                    {tr("收发明细")}
                   </Button>
                 </div>
               ),
@@ -849,6 +865,8 @@ export function Inventory({
   );
 }
 export function Board(p: Props) {
+  const { t: tr } = useI18n();
+
   const [when, setWhen] = useState(day());
   const { data: d, path } = p;
   const machines = machineUtilization(d.lines, d.reportLogs, when);
@@ -861,46 +879,50 @@ export function Board(p: Props) {
     <div className="board stack">
       <div className="toolbar apart">
         <h2>
-          {path === "/board/machines" ? "机台报工时长看板" : "车间进度看板"}
+          {path === "/board/machines"
+            ? tr("机台报工时长看板")
+            : tr("车间进度看板")}
         </h2>
         <div className="toolbar">
           {path === "/board/machines" && (
             <>
               <DateField
                 type="date"
-                aria-label="统计日期"
+                aria-label={tr("统计日期")}
                 value={when}
                 onValueChange={(next) => setWhen(next || day())}
               />
               <Button variant="outline" onClick={() => setWhen(day())}>
-                今天
+                {tr("今天")}
               </Button>
             </>
           )}
           <Button variant="outline" onClick={full}>
             <Maximize2 />
-            全屏
+            {tr("全屏")}
           </Button>
         </div>
       </div>
       {path === "/board/machines" ? (
         <>
           <p className="muted">
-            报工占比按当日累计报工时长除以 24 小时计算，跨天工时按北京时间拆分。
+            {tr(
+              "报工占比按当日累计报工时长除以 24 小时计算，跨天工时按北京时间拆分。",
+            )}
           </p>
           <Stats
             plain
             pairs={[
-              ["机台总数", machines.length],
-              ["当日报工机台", machines.filter((m) => m.count).length],
+              [tr("机台总数"), machines.length],
+              [tr("当日报工机台"), machines.filter((m) => m.count).length],
               [
-                "平均报工占比",
+                tr("平均报工占比"),
                 (
                   rates.reduce((a, b) => a + b, 0) / (rates.length || 1)
                 ).toFixed(1) + "%",
               ],
-              ["最高报工占比", Math.max(0, ...rates).toFixed(1) + "%"],
-              ["累计报工条数", machines.reduce((a, b) => a + b.count, 0)],
+              [tr("最高报工占比"), Math.max(0, ...rates).toFixed(1) + "%"],
+              [tr("累计报工条数"), machines.reduce((a, b) => a + b.count, 0)],
             ]}
           />
           <div className="machine-grid">
@@ -908,8 +930,12 @@ export function Board(p: Props) {
               <div className="panel" key={m.lineId}>
                 <h3>{byId(d.lines, m.lineId)?.name}</h3>
                 <Ring big rate={+m.rate.toFixed(1)} />
-                <p>报工 {m.count} 条</p>
-                <small>累计时长 {hours(m.minutes)} 小时</small>
+                <p>
+                  {tr("报工")} {m.count} {tr("条")}
+                </p>
+                <small>
+                  {tr("累计时长")} {hours(m.minutes)} {tr("小时")}
+                </small>
               </div>
             ))}
           </div>
@@ -921,6 +947,8 @@ export function Board(p: Props) {
   );
 }
 export function Overview({ data: d, path, go }: Props) {
+  const { t: tr } = useI18n();
+
   const rows = d.workOrders
     .filter((o) => o.status === "running" || o.status === "notStarted")
     .sort((a, b) => b.priority - a.priority);
@@ -928,26 +956,30 @@ export function Overview({ data: d, path, go }: Props) {
   const ProgressPanel = home ? Panel : "div";
   return (
     <>
-      {home && <PageHeader title="工作台" />}
+      {home && <PageHeader title={tr("工作台")} />}
       <Stats
         plain={!home}
         pairs={[
           [
-            "执行中",
+            tr("执行中"),
             rows.filter((o) => o.status === "running").length,
             home ? Factory : undefined,
           ],
-          ["已逾期", rows.filter(late).length, home ? ClockAlert : undefined],
           [
-            "待审批报工",
+            tr("已逾期"),
+            rows.filter(late).length,
+            home ? ClockAlert : undefined,
+          ],
+          [
+            tr("待审批报工"),
             d.reportLogs.filter((r) => active(r) && r.approval === "pending")
               .length,
             home ? ClipboardCheck : undefined,
           ],
           [
-            "低于安全库存",
+            tr("低于安全库存"),
             !d.canViewInventory
-              ? "无权限"
+              ? tr("无权限")
               : d.stockBalances.filter(
                   (b) =>
                     cmp(b.onHand, byId(d.items, b.itemId)?.safetyStock ?? "0") <
@@ -956,9 +988,9 @@ export function Overview({ data: d, path, go }: Props) {
             home ? Warehouse : undefined,
           ],
           [
-            "缺料项",
+            tr("缺料项"),
             !d.canViewInventory
-              ? "无权限"
+              ? tr("无权限")
               : d.mrpLines.filter(
                   (l) =>
                     +l.shortageQty > 0 &&
@@ -972,13 +1004,13 @@ export function Overview({ data: d, path, go }: Props) {
         className={home ? "stack production-progress" : "panel stack"}
       >
         <div className="toolbar apart">
-          <h2>生产进度</h2>
+          <h2>{tr("生产进度")}</h2>
           {home && (
             <Button
               variant="outline"
               onClick={() => go("/production/work-orders")}
             >
-              全部工单
+              {tr("全部工单")}
               <ArrowRight />
             </Button>
           )}
@@ -1005,7 +1037,7 @@ export function Overview({ data: d, path, go }: Props) {
               {o.finishedQty} / {o.planQty}
             </strong>
             <span className={late(o) ? "danger" : ""}>
-              {date(o.planEnd)} {late(o) && "逾期"}
+              {date(o.planEnd)} {late(o) && tr("逾期")}
             </span>
             <ArrowRight />
           </Button>

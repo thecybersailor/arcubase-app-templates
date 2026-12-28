@@ -1,3 +1,6 @@
+import { InboxButton } from "./components/InboxButton.js";
+import { UserMenu } from "./components/UserMenu.js";
+import { useI18n } from "./i18n";
 import { Button } from "./components/ui/button";
 import { McpConnect } from "./components/McpConnect";
 import { AppShell } from "./components/workspace-layout";
@@ -13,11 +16,8 @@ import {
   ChartPie,
   MonitorCog,
   Printer,
-  Bell,
-  LogOut,
   ScanLine,
   Smartphone,
-  UserRound,
   ClipboardCheck,
   ArrowLeft,
   type LucideIcon,
@@ -155,7 +155,6 @@ const mobile: [string, string, LucideIcon][] = [
   ["/m/tasks", "任务", ClipboardCheck],
   ["/m/scan", "报工", ScanLine],
   ["/m/board", "看板", LayoutDashboard],
-  ["/m/reports", "我的", UserRound],
 ];
 type AppProps = Props & { logout: () => void };
 function Route(p: AppProps & { title: string }) {
@@ -202,6 +201,8 @@ export default function App(
     authClient: import("./lib/clients").MesClients["authClient"];
   },
 ) {
+  const { t: tr } = useI18n();
+
   const { authClient, ...workspace } = props;
   const { path, data: d, logout } = workspace;
   const mcp = path === "/mcp-connect";
@@ -216,29 +217,17 @@ export default function App(
   const [href, title] = current?.[2].find(([url]) => active(url)) ?? [
     path,
     mcp
-      ? "MCP与智能体"
+      ? tr("MCP与智能体")
       : path === "/settings"
-        ? "设置"
+        ? tr("设置")
         : path === "/messages"
-          ? "消息中心"
-          : "打印流转卡",
+          ? tr("消息中心")
+          : tr("打印流转卡"),
   ];
   const content = mcp ? (
     <McpConnect authClient={authClient} member={d.me.name} />
   ) : (
-    <Route {...workspace} title={title} key={path} />
-  );
-  const unread = d.unreadCount;
-  const bell = (
-    <Button
-      variant="outline"
-      className="icon-btn"
-      aria-label="消息中心"
-      onClick={() => go("/messages")}
-    >
-      <Bell />
-      {!!unread && <b className="unread">{unread}</b>}
-    </Button>
+    <Route {...workspace} title={tr(title)} key={path} />
   );
   if (path === "/kiosk") return <Kiosk {...workspace} key={d.me.id} />;
   if (path.startsWith("/m/")) {
@@ -250,7 +239,7 @@ export default function App(
           <Button
             variant="outline"
             className="icon-btn"
-            aria-label="返回"
+            aria-label={tr("返回")}
             onClick={() =>
               go(
                 order
@@ -265,20 +254,19 @@ export default function App(
           </Button>
           <strong>
             {order
-              ? "工单详情"
+              ? tr("工单详情")
               : report
-                ? "生产报工"
+                ? tr("生产报工")
                 : path === "/m/reports"
-                  ? "我的报工"
+                  ? tr("我的报工")
                   : path === "/m/tasks"
-                    ? "生产任务"
+                    ? tr("生产任务")
                     : path === "/m/scan"
-                      ? "扫码工作站"
+                      ? tr("扫码工作站")
                       : path === "/m/board"
-                        ? "进度看板"
-                        : "全部工单"}
+                        ? tr("进度看板")
+                        : tr("全部工单")}
           </strong>
-          {bell}
         </header>
         <main>
           {content}
@@ -288,27 +276,31 @@ export default function App(
                 variant="outline"
                 onClick={() => go("/production/work-orders")}
               >
-                电脑版
-              </Button>
-              <Button variant="outline" onClick={logout}>
-                <LogOut />
-                退出登录
+                {tr("电脑版")}
               </Button>
             </div>
           )}
         </main>
         <nav className="bottom-nav">
+          <UserMenu
+            user={d.me.name}
+            className="ws-user"
+            onLogout={logout}
+            onReports={() => go("/m/reports")}
+          />
+          <InboxButton unread={d.unreadCount} onOpen={() => go("/messages")} />
           {mobile.map(([href, label, Icon]) => (
             <Button
               variant="outline"
               className={
                 active(href) || (report && label === "报工") ? "active" : ""
               }
+              data-scan={href === "/m/scan"}
               key={href}
               onClick={() => go(href)}
             >
               <Icon />
-              {label}
+              {tr(label)}
             </Button>
           ))}
         </nav>
@@ -317,15 +309,15 @@ export default function App(
   }
   const navigation = sections
     .map(([label, section]) => ({
-      label,
+      label: tr(label),
       items: section.flatMap(([name, icon, links]) => {
         const children = links
           .filter(([url]) => showLink(props, url))
-          .map(([href, label]) => ({ href, label }));
+          .map(([href, label]) => ({ href, label: tr(label) }));
         if (!children.length) return [];
         return [
           {
-            label: name,
+            label: tr(name),
             icon,
             href: children[0].href,
             children: links.length > 1 ? children : undefined,
@@ -340,31 +332,32 @@ export default function App(
     path === "/settings/print";
   return (
     <AppShell
-      brand="生产管理系统"
+      brand={tr("生产管理系统")}
       subtitle="FACTORY MES"
       icon={Factory}
       user={d.me.name}
-      role={d.settings[0]?.factoryName ?? "生产管理系统"}
+      role={d.settings[0]?.factoryName ?? tr("生产管理系统")}
       groups={navigation}
+      unread={d.unreadCount}
       settingsHref={has(d) ? "/settings" : undefined}
       active={href}
       onNavigate={go}
       onLogout={logout}
       section={
-        current?.[0] ??
-        (mcp || path === "/settings" || path === "/messages"
-          ? "系统"
-          : "生产管理")
+        current
+          ? tr(current[0])
+          : mcp || path === "/settings" || path === "/messages"
+            ? tr("系统")
+            : tr("生产管理")
       }
-      title={title}
+      title={tr(title)}
       mainClassName={special ? "mes mes-special" : "mes mes-admin"}
       headerActions={
         <div className="mes-shortcuts">
           <Button variant="outline" onClick={() => go("/m/work-orders")}>
             <Smartphone />
-            移动端
+            {tr("移动端")}
           </Button>
-          {bell}
         </div>
       }
     >

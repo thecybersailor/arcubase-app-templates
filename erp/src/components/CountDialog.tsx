@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n.js";
 import {
   Dialog,
   DialogContent,
@@ -30,6 +31,7 @@ export function CountDialog({
   close,
   apply,
 }: Props) {
+  const { t } = useI18n();
   const focus = useReturnFocus();
   const { request } = useWorkspace();
   return (
@@ -41,32 +43,34 @@ export function CountDialog({
     >
       <DialogContent {...focus} showCloseButton={!request.busy}>
         <DialogHeader>
-          <DialogTitle>应用盘点差异</DialogTitle>
+          <DialogTitle>{t("应用盘点差异")}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <div>
-          在手 {base}　实盘 {actual}　差异 {diff}
+          {t("在手")} {base}　{t("实盘")} {actual}　{t("差异")} {diff}
         </div>
         {diff === "0"
-          ? "无差异，不生成移动。"
+          ? t("无差异，不生成移动。")
           : diff.startsWith("-")
-            ? flow(warehouse, "盘点调整")
-            : flow("盘点调整", warehouse)}
+            ? flow(warehouse, t("盘点调整"))
+            : flow(t("盘点调整"), warehouse)}
         {latest !== undefined && (
           <Notice kind="warn">
-            库存底数已变化，最新在手 {latest}。请取消后重新核对。
+            {t("库存底数已变化，最新在手 {latest}。请取消后重新核对。", {
+              latest,
+            })}
           </Notice>
         )}
         <Feedback />
         <DialogFooter>
           <Button disabled={request.busy} variant="outline" onClick={close}>
-            取消
+            {t("取消")}
           </Button>
           <Button
             disabled={request.busy || latest !== undefined}
             onClick={apply}
           >
-            确认应用
+            {t("确认应用")}
           </Button>
         </DialogFooter>
       </DialogContent>

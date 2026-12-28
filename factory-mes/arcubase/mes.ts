@@ -320,7 +320,7 @@ async function executeOperation(
     !/^[-a-zA-Z0-9_.:]{1,128}$/.test(requestId) ||
     payload.length > 200000
   ) {
-    await audit(ctx, actor?.id, "mes.denied", "invalid", "denied");
+    await audit(ctx, actor?.id, "mes.denied", "invalid", "failed", "denied");
     return JSON.stringify({ error: "无权执行该操作或请求无效" });
   }
   const receipts = components.idempotency.api;
@@ -351,6 +351,7 @@ async function executeOperation(
     actor.id,
     "mes." + action,
     requestId,
+    data.error ? "failed" : "success",
     data.error ? "refused" : "succeeded",
     data.id,
     { digest },

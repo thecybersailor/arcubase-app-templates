@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n.js";
 import { useMutation } from "arcubase/react";
 import { api } from "../../arcubase/_generated/api.js";
 import type { Id } from "../../arcubase/_generated/dataModel.js";
@@ -55,6 +56,7 @@ export function ReturnDialog({
   change,
   close,
 }: Props) {
+  const { t } = useI18n();
   const focus = useReturnFocus();
   const { request, go } = useWorkspace();
   const create = useMutation(api.returns.create);
@@ -84,9 +86,9 @@ export function ReturnDialog({
     >
       <DialogContent {...focus} showCloseButton={!request.busy}>
         <DialogHeader>
-          <DialogTitle>创建退货单</DialogTitle>
+          <DialogTitle>{t("创建退货单")}</DialogTitle>
           <DialogDescription>
-            {no} · 创建后需单独验证才会改变库存。
+            {no} {t("· 创建后需单独验证才会改变库存。")}
           </DialogDescription>
         </DialogHeader>
         <div className="between">
@@ -94,9 +96,9 @@ export function ReturnDialog({
           {flow(to, from)}
         </div>
         <div inert={request.busy} className="grid gap-4">
-          <Field name={"退货数量 · 可退 " + left + " " + unit}>
+          <Field name={t("退货数量 · 可退") + " " + left + " " + unit}>
             <Num
-              label="退货数量"
+              label={t("退货数量")}
               v={draft.qty}
               set={(qty) => change({ ...draft, qty })}
             />
@@ -109,19 +111,19 @@ export function ReturnDialog({
                   change({ ...draft, offset: offset === true })
                 }
               />
-              冲减采购已收量
+              {t("冲减采购已收量")}
             </label>
           )}
         </div>
-        {!positive(left) && <Notice>该明细已无可退数量。</Notice>}
+        {!positive(left) && <Notice>{t("该明细已无可退数量。")}</Notice>}
         <Feedback />
         <DialogFooter>
           <Button variant="outline" disabled={request.busy} onClick={close}>
-            取消
+            {t("取消")}
           </Button>
           {positive(left) && (
             <Button disabled={request.busy} onClick={submit}>
-              生成反向单
+              {t("生成反向单")}
             </Button>
           )}
         </DialogFooter>

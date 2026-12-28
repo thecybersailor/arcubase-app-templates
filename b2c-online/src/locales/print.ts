@@ -1,0 +1,30 @@
+export const printZh: Record<string, string> = {
+  "Code 128 requires ASCII barcodes": "Code 128 条码只能使用 ASCII 字符",
+  "Print order": "打印订单",
+  "Print orders": "批量打印订单",
+  "Print packing slip": "打印装箱单",
+  "Print pick list": "打印拣货单",
+  "Print barcodes": "打印条码",
+  "Order summary": "订单明细",
+  "Packing slip": "装箱单",
+  "Pick list": "拣货单",
+  "Unit price": "单价",
+  "Line total": "小计金额",
+  "Print data unavailable": "打印所需的数据不完整",
+  "Manager access required": "只有经理可以打印含价订单",
+  "No items ready to pick": "没有可拣货的商品",
+  "No barcodes available": "所选商品规格均未填写条码",
+  "Skipped SKUs without barcodes: {skus}":
+    "以下 SKU 未填写条码，已跳过：{skus}",
+  "Preparing PDF…": "正在生成 PDF…",
+  "PDF preview": "PDF 预览",
+  "Download PDF": "下载 PDF",
+  Print: "打印",
+  "Previous page": "上一页",
+  "Next page": "下一页",
+  "Could not prepare PDF: {reason}": "无法生成 PDF：{reason}",
+  "Preview unavailable. Download the PDF to view it.":
+    "预览失败，请下载 PDF 查看。",
+  "Printing unavailable. Download the PDF to print it.":
+    "无法直接打印，请下载 PDF 后打印。",
+};

@@ -304,8 +304,33 @@ async function mobileView(browser, out) {
   await records(page, 7);
 }
 
+async function switchLanguage(page, label, current, next) {
+  const user = page.locator("button.ws-user:visible");
+  await user.waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: label, exact: true }).count(),
+    0,
+  );
+  await user.click();
+  const option = (name) =>
+    page.getByRole("menuitemradio", { name, exact: true });
+  assert.equal(await option(current).getAttribute("aria-checked"), "true");
+  assert.equal(await option(next).getAttribute("aria-checked"), "false");
+  await option(next).click();
+}
+
 async function journey(browser) {
   const sales = await login(browser, "sales", "许宁", "销售订单");
+  const salesUrl = sales.url();
+  await fill(sales, "搜索", "报价");
+  await switchLanguage(sales, "切换语言", "简体中文", "English");
+  await title(sales, "Sales orders");
+  assert.equal(sales.url(), salesUrl);
+  assert.equal(await field(sales, "Search").inputValue(), "报价");
+  await sales.reload();
+  await title(sales, "Sales orders");
+  await switchLanguage(sales, "Change language", "English", "简体中文");
+  await title(sales, "销售订单");
   await records(sales, 0);
   const so = await order(sales, false);
   const warehouse = await login(browser, "warehouse", "沈知远", "仓库作业");

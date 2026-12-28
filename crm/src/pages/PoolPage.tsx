@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n.js";
 import { PageHeader, Panel, Toolbar } from "../components/workspace-layout.js";
 import { NativeSelect } from "../components/ui/native-select.js";
 import {
@@ -24,6 +25,7 @@ export function PoolPage({
   session: ActiveSession;
   onNotify: (type: "success" | "error", text: string) => void;
 }) {
+  const { t, locale } = useI18n();
   const [q, setQ] = useState("");
   const [assignLeadId, setAssignLeadId] = useState<Id<"leads"> | null>(null);
   const [toMemberId, setToMemberId] = useState("");
@@ -33,7 +35,10 @@ export function PoolPage({
   const canAssign = Boolean(session.permissions["crm.lead.assign"]?.allowed);
 
   const items = useQuery(api.pool.list, canRead ? { q: q.trim() || undefined } : "skip");
-  const members = useQuery(api.settings.listOrgPicker, canAssign && assignLeadId ? { forPoolAssignment: true } : "skip");
+  const members = useQuery(
+    api.settings.listOrgPicker,
+    canAssign && assignLeadId ? { forPoolAssignment: true } : "skip",
+  );
   const claim = useMutation(api.pool.claim);
   const assign = useMutation(api.pool.assign);
 
@@ -42,24 +47,27 @@ export function PoolPage({
   const list = items ?? [];
   return (
     <>
-      <PageHeader title="公海池" description="领取尚未分配的线索与商机，或由主管分配给团队成员" />
+      <PageHeader
+        title={t("公海池")}
+        description={t("领取尚未分配的线索与商机，或由主管分配给团队成员")}
+      />
       <Panel>
         <Toolbar>
-          <SearchField placeholder="搜索公海记录…" value={q} onChange={setQ} />
+          <SearchField placeholder={t("搜索公海记录…")} value={q} onChange={setQ} />
         </Toolbar>
 
         {list.length === 0 ? (
-          <EmptyState title="公海暂无待领取记录" />
+          <EmptyState title={t("公海暂无待领取记录")} />
         ) : (
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>名称</TableHead>
-                <TableHead>类型</TableHead>
-                <TableHead>公司 / 联系人</TableHead>
-                <TableHead>来源</TableHead>
-                <TableHead className="text-right">预计金额</TableHead>
-                <TableHead className="text-right">操作</TableHead>
+                <TableHead>{t("名称")}</TableHead>
+                <TableHead>{t("类型")}</TableHead>
+                <TableHead>{t("公司 / 联系人")}</TableHead>
+                <TableHead>{t("来源")}</TableHead>
+                <TableHead className="text-right">{t("预计金额")}</TableHead>
+                <TableHead className="text-right">{t("操作")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -67,14 +75,14 @@ export function PoolPage({
                 <TableRow key={item._id}>
                   <TableCell className="font-medium text-stone-900">{item.name}</TableCell>
                   <TableCell>
-                    <Badge>{item.type === "lead" ? "线索" : "商机"}</Badge>
+                    <Badge>{item.type === "lead" ? t("线索") : t("商机")}</Badge>
                   </TableCell>
                   <TableCell className="text-stone-600">
                     {[item.companyName, item.contactName].filter(Boolean).join(" · ") || "-"}
                   </TableCell>
                   <TableCell className="text-stone-500">{item.source || "-"}</TableCell>
                   <TableCell className="text-right font-semibold">
-                    {formatMoney(item.expectedAmount)}
+                    {formatMoney(locale, item.expectedAmount)}
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="inline-flex gap-1.5">
@@ -91,7 +99,7 @@ export function PoolPage({
                           }}
                         >
                           <Hand className="h-3.5 w-3.5" />
-                          领取
+                          {t("领取")}
                         </Button>
                       )}
                       {canAssign && (
@@ -104,7 +112,7 @@ export function PoolPage({
                           }}
                         >
                           <UserCheck className="h-3.5 w-3.5" />
-                          分配
+                          {t("分配")}
                         </Button>
                       )}
                     </div>
@@ -119,7 +127,7 @@ export function PoolPage({
       <Modal
         open={Boolean(assignLeadId)}
         onClose={() => setAssignLeadId(null)}
-        title="分配公海记录"
+        title={t("分配公海记录")}
       >
         <form
           className="space-y-3 text-sm"
@@ -144,18 +152,18 @@ export function PoolPage({
             onChange={(e) => setToMemberId(e.target.value)}
             required
           >
-            <option value="">请选择接收成员…</option>
+            <option value="">{t("请选择接收成员…")}</option>
             {(members ?? []).map((m) => (
               <option key={m.memberId} value={m.memberId}>
-                {m.name}（{m.departmentName}）
+                {t("{name}（{department}）", { name: m.name, department: m.departmentName })}
               </option>
             ))}
           </NativeSelect>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setAssignLeadId(null)}>
-              取消
+              {t("取消")}
             </Button>
-            <Button type="submit">确认分配</Button>
+            <Button type="submit">{t("确认分配")}</Button>
           </div>
         </form>
       </Modal>

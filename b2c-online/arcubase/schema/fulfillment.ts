@@ -15,6 +15,7 @@ export const fulfillmentTables = {
     locationId: v.id("locations"),
     onHand: v.int64(),
     committed: v.int64(),
+    backordered: v.optional(v.int64()),
   })
     .index("by_variantId_locationId", ["variantId", "locationId"])
     .index("by_locationId_variantId", ["locationId", "variantId"]),
@@ -22,6 +23,8 @@ export const fulfillmentTables = {
   fulfillmentOrders: defineTable({
     orderId: v.id("orders"),
     locationId: v.id("locations"),
+    mode: v.optional(v.union(v.literal("pickup"), v.literal("shipping"), v.literal("none"))),
+    service: v.optional(v.string()),
     status: v.union(
       v.literal("held"),
       v.literal("open"),
@@ -36,6 +39,11 @@ export const fulfillmentTables = {
     fulfillmentOrderId: v.id("fulfillmentOrders"),
     orderLineId: v.id("orderLines"),
     inventoryLevelId: v.id("inventoryLevels"),
+    untracked: v.optional(v.boolean()),
+    backordered: v.optional(v.int64()),
+    parts: v.optional(
+      v.array(v.object({ inventoryLevelId: v.id("inventoryLevels"), quantity: v.int64() })),
+    ),
     quantity: v.int64(),
     fulfilledQuantity: v.int64(),
   })

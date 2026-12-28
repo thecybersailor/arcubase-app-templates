@@ -3,6 +3,7 @@ import { useMutation } from "arcubase/react";
 import { api } from "../../arcubase/_generated/api.js";
 import { denied, type Result } from "./useView.js";
 
+export type Message = string | [string, Record<string, string | number>];
 type Operation =
   | "products.create"
   | "purchase.save"
@@ -17,6 +18,7 @@ type Operation =
   | "returns.validate"
   | "counts.apply";
 type Recovery = {
+  requestId: string;
   message: string;
   label: string;
   resume: () => void;
@@ -27,8 +29,8 @@ export function useRequest(deny: () => void, refresh: () => void) {
   const lookup = useMutation(api.requests.lookup);
   const [pending, setPending] = useState(false);
   const [recovery, setRecovery] = useState<Recovery>();
-  const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const [error, setError] = useState<Message>("");
+  const [message, setMessage] = useState<Message>("");
   const locked = useRef(false);
   const active = useRef(true);
   useEffect(() => {
@@ -76,7 +78,8 @@ export function useRequest(deny: () => void, refresh: () => void) {
         }
       };
       setRecovery({
-        message: message + " 请求号 " + requestId,
+        message,
+        requestId,
         label: retry ? "重试原请求" : "重新核对",
         resume: once(retry ? execute : verify),
         edit: retry

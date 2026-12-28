@@ -1,15 +1,16 @@
+import { InboxButton } from "./InboxButton.js";
+import { UserMenu } from "./UserMenu.js";
+import { useI18n } from "../i18n.js";
 import {
   useEffect,
   useState,
   type ComponentProps,
   type ReactNode,
 } from "react";
-import { Dialog, DropdownMenu } from "radix-ui";
+import { Dialog } from "radix-ui";
 import {
   ChevronDown,
   ChevronRight,
-  ChevronsUpDown,
-  LogOut,
   Bot,
   PanelLeft,
   Settings,
@@ -36,6 +37,7 @@ type ShellProps = {
   onLogout: () => void;
   logoutDisabled?: boolean;
   headerActions?: ReactNode;
+  unread: number;
   mainClassName?: string;
   children: ReactNode;
 };
@@ -52,7 +54,9 @@ function AppSidebar({
   onNavigate,
   onLogout,
   logoutDisabled,
+  unread,
 }: ShellProps) {
+  const { t } = useI18n();
   const current = groups
     .flatMap((g) => g.items)
     .find((item) =>
@@ -95,7 +99,7 @@ function AppSidebar({
           <small>{subtitle}</small>
         </div>
       </div>
-      <nav aria-label="主导航">
+      <nav aria-label={t("主导航")}>
         <div className="ws-scroll">
           {groups.map(
             ({ label, items }) =>
@@ -134,41 +138,25 @@ function AppSidebar({
         </div>
         <div className="ws-group ws-settings">
           {settingsHref &&
-            link({ href: settingsHref, label: "设置" }, <Settings />)}
-          {link({ href: "/mcp-connect", label: "MCP与智能体" }, <Bot />)}
+            link({ href: settingsHref, label: t("设置") }, <Settings />)}
+          {link({ href: "/mcp-connect", label: t("MCP与智能体") }, <Bot />)}
         </div>
       </nav>
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger
-          className="ws-user"
-          aria-label={`用户菜单，${user}`}
-        >
-          <span>{Array.from(user)[0]}</span>
-          <span>
-            <strong>{user}</strong>
-            <small>{role}</small>
-          </span>
-          <ChevronsUpDown size={16} />
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content
-            className="ws-user-menu"
-            side="top"
-            align="start"
-            sideOffset={4}
-          >
-            <DropdownMenu.Item disabled={logoutDisabled} onSelect={onLogout}>
-              <LogOut size={16} />
-              退出登录
-            </DropdownMenu.Item>
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
+      <div className="ws-account">
+        <UserMenu
+          user={user}
+          role={role}
+          onLogout={onLogout}
+          logoutDisabled={logoutDisabled}
+        />
+        <InboxButton unread={unread} onOpen={() => onNavigate("/messages")} />
+      </div>
     </>
   );
 }
 
 export function AppShell(props: ShellProps) {
+  const { t } = useI18n();
   const [hidden, setHidden] = useState(false);
   const [mobile, setMobile] = useState(false);
   const { active, groups, onNavigate } = props;
@@ -205,7 +193,7 @@ export function AppShell(props: ShellProps) {
             variant="ghost"
             size="icon"
             className="ws-desktop"
-            aria-label="切换导航"
+            aria-label={t("切换导航")}
             aria-expanded={!hidden}
             onClick={() => setHidden(!hidden)}
           >
@@ -218,7 +206,7 @@ export function AppShell(props: ShellProps) {
                 variant="ghost"
                 size="icon"
                 className="ws-mobile"
-                aria-label="切换导航"
+                aria-label={t("切换导航")}
               >
                 <PanelLeft />
               </Button>
@@ -229,8 +217,8 @@ export function AppShell(props: ShellProps) {
                 className="ws-side ws-drawer"
                 aria-describedby={undefined}
               >
-                <Dialog.Title className="sr-only">主导航</Dialog.Title>
-                <Dialog.Close className="ws-close" aria-label="关闭导航">
+                <Dialog.Title className="sr-only">{t("主导航")}</Dialog.Title>
+                <Dialog.Close className="ws-close" aria-label={t("关闭导航")}>
                   <X size={16} />
                 </Dialog.Close>
                 <AppSidebar

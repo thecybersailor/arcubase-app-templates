@@ -1,3 +1,6 @@
+import { UserMenu } from "./components/UserMenu.js";
+import { errorMessage } from "./locales/messages";
+import { useI18n } from "./i18n";
 import { ConfirmationProvider } from "./Dialogs";
 import { useState, useRef, useEffect } from "react";
 import {
@@ -5,6 +8,7 @@ import {
   Passkey,
   Password,
   WeChat,
+  enUS,
   zhCN,
 } from "@arcubase-packages/auth-react";
 import { useArcubaseAuth, useQuery, useMutation } from "arcubase/react";
@@ -21,6 +25,8 @@ export function AuthGate({
 }: {
   clients: MesClients;
 }) {
+  const { t: tr, locale } = useI18n();
+
   const { isLoading, isAuthenticated } = useArcubaseAuth();
   const [leaving, setLeaving] = useState(false);
   const session = useQuery(
@@ -42,8 +48,9 @@ export function AuthGate({
         role="status"
         className="grid min-h-screen place-content-center gap-3"
       >
+        <UserMenu />
         <Skeleton className="h-3 w-52" />
-        正在核验登录身份与岗位权限…
+        {tr("正在核验登录身份与岗位权限…")}
       </main>
     );
   if (isAuthenticated && session)
@@ -58,23 +65,29 @@ export function AuthGate({
   return (
     <main className="grid min-h-screen place-items-center bg-muted/40 p-5">
       <section className="w-full max-w-sm rounded-xl border bg-background p-7 shadow-sm">
+        <div className="mb-2 flex justify-end">
+          <UserMenu />
+        </div>
         <h1 className="mb-2 flex items-center gap-3 text-xl font-semibold">
           <Boxes className="text-primary" />
-          生产管理系统
+          {tr("生产管理系统")}
         </h1>
         {isAuthenticated ? (
           <>
             <p role="alert" className="my-5">
-              当前账号未绑定有效组织成员或没有可用岗位，请联系管理员。
+              {tr("当前账号未绑定有效组织成员或没有可用岗位，请联系管理员。")}
             </p>
-            <Button onClick={signOut}>退出登录</Button>
+            <Button onClick={signOut}>{tr("退出登录")}</Button>
           </>
         ) : (
           <>
             <p className="mb-6 text-sm text-muted-foreground">
-              请使用公司账号登录
+              {tr("请使用公司账号登录")}
             </p>
-            <AuthConfig localization={zhCN} authClient={authClient}>
+            <AuthConfig
+              localization={locale === "en-US" ? enUS : zhCN}
+              authClient={authClient}
+            >
               {methods.wechat && <WeChat />}
               {methods.passkey && <Passkey />}
               {methods.password && <Password />}
@@ -94,6 +107,8 @@ function Workspace({
   data: Snapshot;
   logout: () => void;
 }) {
+  const { t: tr } = useI18n();
+
   const [path, setPath] = useState(() =>
     location.pathname === "/"
       ? window.innerWidth < 760
@@ -170,7 +185,7 @@ function Workspace({
             height: "auto",
           }}
         >
-          {error}　×
+          {errorMessage(tr, error)}　×
         </Button>
       )}
     </>

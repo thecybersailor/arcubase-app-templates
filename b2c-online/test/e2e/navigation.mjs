@@ -19,14 +19,14 @@ export async function checkNavigation(page, url) {
   await page.getByLabel("Date range").selectOption("30");
   await page.waitForURL(/#Home\?days=30$/);
   for (const [kind, label, value] of [
-    ["Products", "Search products", "Sora"],
+    ["Products", "Search products", "CLK-151"],
     ["Orders", "Search orders", "#1045"],
   ]) {
     await visit(kind);
     const links = page.locator('tbody a[href^="#' + kind + '/"]');
     assert.equal(
       await links.count(),
-      kind === "Orders" ? 14 : 6,
+      kind === "Orders" ? 14 : 16,
       "Every record should have a link",
     );
     const selectRow = page.locator("tbody").getByRole("checkbox");
@@ -105,7 +105,7 @@ export async function checkNavigation(page, url) {
     .locator("tbody tr")
     .evaluateAll((rows) =>
       rows.map((r) =>
-        Number(r.innerText.match(/\$([\d,.]+)/)[1].replaceAll(",", "")),
+        Number(r.innerText.match(/¥([\d,.]+)/)[1].replaceAll(",", "")),
       ),
     );
   assert.deepEqual(
@@ -183,10 +183,10 @@ export async function checkNavigation(page, url) {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await visit("Home");
   await page.keyboard.press("Control+k");
-  await page.keyboard.type("FS-");
+  await page.keyboard.type("HIBI-");
   await page.keyboard.press("Tab");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await detail("Products", "Loop Lounge Chair");
+  await detail("Products", "CLK-151 Ceramic Teapot");
   await visit("Home");
 }

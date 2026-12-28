@@ -1,7 +1,11 @@
+import { notifyStaff } from "../notifications.js"
+import { enqueueEvent } from "../integrations.js"
+import { paidBenefits, releaseBenefits, refundBenefits } from "./benefits.js"
+import { stockClaims } from "./fulfillment.js"
 import type { GatewayResult, Operations } from "@arcubase-packages/ecommerce-shared"
 import type { Doc, Id } from "../_generated/dataModel.js"
 import type { MutationCtx as Ctx } from "../_generated/server.js"
-import { internal } from "../_generated/api.js"
+import { components, internal } from "../_generated/api.js"
 import { check, customer, staff, digest, ownOrder, shop } from "./access.js"
 import { cancellationSteps } from "../extensions/registry.js"
 import { defaultProvider, gateway, type Operation } from "../extensions/gateways.js"
@@ -36,21 +40,92 @@ async function walletFor({ db }: Ctx, customerId: Id<"customers">) {
   return wallet
 }
 
+const credits = components.credits.api
+const creditAccount = (wallet: Wallet) => ({ ownerId: wallet._id, currency: wallet.currency })
+
+function verifyCredits(
+  result: {
+    account: { ownerId: string; currency: string; total: bigint; reserved: bigint }
+    replayed: boolean
+  },
+  wallet: Wallet,
+  balanceMinor: bigint,
+  heldMinor: bigint,
+) {
+  const { account } = result
+  check(
+    !result.replayed &&
+      account.ownerId === wallet._id &&
+      account.currency === wallet.currency &&
+      account.total === balanceMinor &&
+      account.reserved === heldMinor,
+    "Wallet ledger mismatch",
+  )
+}
+
+async function reservationFor(ctx: Ctx, holdId: Id<"walletHolds">) {
+  const result = await ctx.runQuery(credits.getOperation, {
+    operation: "reserve",
+    idempotencyKey: "hold:" + holdId,
+  })
+  check(result?.reservationId, "Missing wallet reservation")
+  return result.reservationId
+}
+
+async function captureFor(ctx: Ctx, transactionId: Tx["_id"]) {
+  const result = await ctx.runQuery(credits.getOperation, {
+    operation: "capture",
+    idempotencyKey: "purchase:" + transactionId,
+  })
+  check(result?.ledgerEntryIds[0], "Missing wallet capture")
+  return result.ledgerEntryIds[0]
+}
+
 async function post(
-  { db }: Ctx,
+  ctx: Ctx,
   wallet: Wallet,
   deltaMinor: bigint,
   entry:
     | { kind: "topUp"; topUpId: Id<"walletTopUps"> }
-    | { kind: "purchase" | "refund"; transactionId: Tx["_id"] },
+    | { kind: "purchase"; transactionId: Tx["_id"]; holdId: Id<"walletHolds"> }
+    | { kind: "refund"; transactionId: Tx["_id"]; sourceId: Tx["_id"] },
 ) {
   const sequence = wallet.sequence + 1n
   const afterMinor = assertAmount(wallet.balanceMinor + deltaMinor)
   check(afterMinor >= wallet.heldMinor, "Insufficient available balance")
+  const { db } = ctx
+  const reference = {
+    referenceType: entry.kind === "topUp" ? "walletTopUps" : "orderTransactions",
+    referenceId: entry.kind === "topUp" ? entry.topUpId : entry.transactionId,
+  }
+  const result =
+    entry.kind === "topUp"
+      ? await ctx.runMutation(credits.grant, {
+          ...reference,
+          ...creditAccount(wallet),
+          idempotencyKey: "topUp:" + entry.topUpId,
+          amount: deltaMinor,
+        })
+      : entry.kind === "purchase"
+        ? await ctx.runMutation(credits.capture, {
+            ...reference,
+            idempotencyKey: "purchase:" + entry.transactionId,
+            reservationId: await reservationFor(ctx, entry.holdId),
+          })
+        : await ctx.runMutation(credits.refund, {
+            ...reference,
+            idempotencyKey: "refund:" + entry.transactionId,
+            ledgerEntryId: await captureFor(ctx, entry.sourceId),
+            amount: deltaMinor,
+          })
+  verifyCredits(result, wallet, afterMinor, wallet.heldMinor)
   await db.insert("walletEntries", {
     walletId: wallet._id,
     sequence,
-    ...entry,
+    kind: entry.kind,
+    ...(entry.kind === "topUp"
+      ? { topUpId: entry.topUpId }
+      : { transactionId: entry.transactionId }),
     deltaMinor,
     beforeMinor: wallet.balanceMinor,
     afterMinor,
@@ -58,22 +133,38 @@ async function post(
   await db.patch("wallets", wallet._id, { sequence, balanceMinor: afterMinor })
 }
 
-async function hold({ db }: Ctx, wallet: Wallet, amountMinor: bigint, paymentId?: Id<"payments">) {
+async function hold(ctx: Ctx, wallet: Wallet, amountMinor: bigint, paymentId?: Id<"payments">) {
   check(
     amountMinor > 0n && amountMinor <= wallet.balanceMinor - wallet.heldMinor,
     "Insufficient available balance",
   )
-  await db.patch("wallets", wallet._id, { heldMinor: wallet.heldMinor + amountMinor })
-  return db.insert("walletHolds", {
+  const { db } = ctx
+  const holdId = await db.insert("walletHolds", {
     walletId: wallet._id,
     kind: paymentId ? "payment" : "manual",
     paymentId,
     amountMinor,
     status: "active",
   })
+  const result = await ctx.runMutation(credits.reserve, {
+    ...creditAccount(wallet),
+    referenceType: "walletHolds",
+    referenceId: holdId,
+    idempotencyKey: "hold:" + holdId,
+    amount: amountMinor,
+  })
+  verifyCredits(result, wallet, wallet.balanceMinor, wallet.heldMinor + amountMinor)
+  await db.patch("wallets", wallet._id, { heldMinor: result.account.reserved })
+  return holdId
 }
 
-async function clearHold({ db }: Ctx, wallet: Wallet, item: Doc<"walletHolds">, capture = false) {
+async function clearHold(
+  ctx: Ctx,
+  wallet: Wallet,
+  item: Doc<"walletHolds">,
+  captureId?: Tx["_id"],
+) {
+  const { db } = ctx
   check(
     item.walletId === wallet._id &&
       item.status === "active" &&
@@ -81,12 +172,26 @@ async function clearHold({ db }: Ctx, wallet: Wallet, item: Doc<"walletHolds">, 
     "Invalid wallet hold",
   )
   await db.patch("walletHolds", item._id, {
-    status: capture ? "captured" : "released",
+    status: captureId ? "captured" : "released",
     resolvedAt: Date.now(),
   })
   const heldMinor = wallet.heldMinor - item.amountMinor
   await db.patch("wallets", wallet._id, { heldMinor })
-  return { ...wallet, heldMinor }
+  if (captureId) {
+    await post(ctx, { ...wallet, heldMinor }, -item.amountMinor, {
+      kind: "purchase",
+      transactionId: captureId,
+      holdId: item._id,
+    })
+  } else {
+    const result = await ctx.runMutation(credits.release, {
+      referenceType: "walletHolds",
+      referenceId: item._id,
+      idempotencyKey: "release:" + item._id,
+      reservationId: await reservationFor(ctx, item._id),
+    })
+    verifyCredits(result, wallet, wallet.balanceMinor, heldMinor)
+  }
 }
 
 export async function startTopUp(ctx: Ctx, args: { amountMinor: bigint; requestKey: string }) {
@@ -236,14 +341,14 @@ async function finishPayment(
       order.customerId && item?.kind === "payment" && item.amountMinor === tx.amountMinor,
       "Payment hold mismatch",
     )
-    const wallet = await clearHold(ctx, await walletFor(ctx, order.customerId), item, success)
-    if (success)
-      await post(ctx, wallet, -tx.amountMinor, { kind: "purchase", transactionId: tx._id })
+    await clearHold(ctx, await walletFor(ctx, order.customerId), item, success ? tx._id : undefined)
     await db.patch("orderTransactions", tx._id, { status, resolvedAt: Date.now() })
   }
   await db.patch("payments", paymentId, { status })
   if (success) {
     check(order.status === "open", "Order already cancelled")
+    await paidBenefits(ctx, order)
+    await notifyStaff(ctx, "order", order._id)
     for (const task of await tasks(ctx, order._id)) {
       check(task.status === "held", "Unexpected fulfillment status")
       await db.patch("fulfillmentOrders", task._id, { status: "open" })
@@ -332,17 +437,23 @@ const payouts = ({ db }: Ctx, id: Id<"refundAllocations">) =>
     .query("orderTransactions")
     .withIndex("by_refundAllocationId", (q) => q.eq("refundAllocationId", id))
     .collect()
-async function settle(ctx: Ctx, refundId: Id<"refunds">) {
+async function settle(ctx: Ctx, refundId: Id<"refunds">, staffId?: Id<"staffMembers">) {
   const { db } = ctx
   for (const row of await allocations(ctx, refundId)) {
     if (!(await payouts(ctx, row._id)).some((tx) => tx.status === "succeeded"))
       return "pending" as const
   }
-  await finalize(ctx, refundId, "settled")
+  await finalize(ctx, refundId, "settled", staffId)
   return "succeeded" as const
 }
 
-async function finalize({ db }: Ctx, refundId: Id<"refunds">, status: "settled" | "void") {
+async function finalize(
+  ctx: Ctx,
+  refundId: Id<"refunds">,
+  status: "settled" | "void",
+  staffId?: Id<"staffMembers">,
+) {
+  const { db } = ctx
   const paid = status === "settled"
   const lines = await db
     .query("refundLines")
@@ -357,20 +468,43 @@ async function finalize({ db }: Ctx, refundId: Id<"refunds">, status: "settled" 
     })
   }
   await db.patch("refunds", refundId, { status })
+  if (paid) {
+    const refund = await db.get("refunds", refundId)
+    check(refund, "Missing refund")
+    await enqueueEvent(ctx, "refund.succeeded", refundId)
+    await refundBenefits(ctx, refund.orderId)
+  }
   const action = await db
     .query("serviceActions")
     .withIndex("by_refundId", (q) => q.eq("refundId", refundId))
     .unique()
-  if (action)
+  if (action) {
     await db.patch("serviceActions", action._id, {
       status: paid ? "succeeded" : "failed",
       errorCode: paid ? undefined : "REFUND_VOID",
       finishedAt: Date.now(),
     })
+    const order = action.orderId ? await db.get("orders", action.orderId) : null
+    await ctx.runMutation(components.auditlog.api.record, {
+      source: staffId ? "admin" : "system",
+      actor: staffId ? { type: "user", id: staffId } : { type: "system" },
+      result: paid ? "success" : "failed",
+      subjectId: action.customerId,
+      requestId: action.requestKey,
+      action: action.kind === "cancelOrder" ? "service.cancel" : "service.refund",
+      summary: order?.number ?? refundId,
+      targets: [
+        { type: "service_action", id: action._id },
+        { type: "refund", id: refundId },
+        ...(order ? [{ type: "order", id: order._id }] : []),
+        ...(action.customerId ? [{ type: "customer", id: action.customerId }] : []),
+      ],
+    })
+  }
 }
 
 export async function voidRefund(ctx: Ctx, refundId: Id<"refunds">) {
-  await staff(ctx)
+  const member = await staff(ctx)
   const row = await ctx.db.get("refunds", refundId)
   check(row && row.status === "reserved", "Refund is not reserved")
   const order = await ctx.db.get("orders", row.orderId)
@@ -382,7 +516,7 @@ export async function voidRefund(ctx: Ctx, refundId: Id<"refunds">) {
       "Payments already issued or unresolved",
     )
   }
-  await finalize(ctx, refundId, "void")
+  await finalize(ctx, refundId, "void", member._id)
   await touch(ctx, order)
   return refundId
 }
@@ -429,6 +563,7 @@ async function payout(
     await post(ctx, await walletFor(ctx, order.customerId), amountMinor, {
       kind: "refund",
       transactionId,
+      sourceId: source._id,
     })
   } else {
     check(source.externalId, "Missing original transaction reference")
@@ -511,7 +646,7 @@ export async function cancel(ctx: Ctx, order: Order, requestKey: string, reason:
     .withIndex("by_orderId_key", (q) => q.eq("orderId", order._id))
     .collect()
   const jobs = await tasks(ctx, order._id)
-  const stocks = new Map<Id<"inventoryLevels">, bigint>()
+  const reservations = new Map<string, Doc<"fulfillmentOrderLines">>()
   let fulfilledQuantity = 0n
   for (const job of jobs) {
     check(job.status === "held" || job.status === "open", "Order already shipped or cancelled")
@@ -521,7 +656,7 @@ export async function cancel(ctx: Ctx, order: Order, requestKey: string, reason:
       .collect()
     for (const line of lines) {
       fulfilledQuantity += line.fulfilledQuantity
-      stocks.set(line.inventoryLevelId, (stocks.get(line.inventoryLevelId) ?? 0n) + line.quantity)
+      reservations.set(line._id, line)
     }
   }
   const plan = await runCancellation(
@@ -530,17 +665,30 @@ export async function cancel(ctx: Ctx, order: Order, requestKey: string, reason:
       paymentPending: payments.some((p) => p.status === "pending"),
       paidMinor: payments.find((p) => p.status === "succeeded")?.totalMinor ?? 0n,
       allocatedMinor: items.reduce((sum, i) => sum + i.reservedMinor + i.refundedMinor, 0n),
-      lines: [...stocks].map(([key, quantity]) => ({ key, quantity })),
+      lines: [...reservations].map(([key, line]) => ({ key, quantity: line.quantity })),
     },
     cancellationSteps,
   )
   for (const release of plan.releases) {
-    const stock = await db.get("inventoryLevels", release.key as Id<"inventoryLevels">)
-    check(stock && stock.committed >= release.quantity, "Inventory commitment mismatch")
-    await db.patch("inventoryLevels", stock._id, { committed: stock.committed - release.quantity })
+    const line = reservations.get(release.key)
+    check(line && line.quantity === release.quantity, "Invalid cancellation")
+    const pending = line.backordered ?? 0n
+    for (const claim of stockClaims(line)) {
+      const stock = await db.get("inventoryLevels", claim.inventoryLevelId)
+      const reserved = (line.quantity - pending) * claim.quantity
+      check(
+        stock && stock.committed >= reserved && (stock.backordered ?? 0n) >= pending,
+        "Inventory commitment mismatch",
+      )
+      await db.patch("inventoryLevels", stock._id, {
+        committed: stock.committed - reserved,
+        backordered: (stock.backordered ?? 0n) - pending,
+      })
+    }
   }
   for (const job of jobs) await db.patch("fulfillmentOrders", job._id, { status: "cancelled" })
   await db.patch("orders", order._id, { status: "cancelled", revision: order.revision + 1n })
+  await releaseBenefits(ctx, order)
   if (!plan.refundMinor) return { status: "succeeded" as const }
   const lines: RefundLine[] = []
   for (const item of items) {
@@ -635,7 +783,7 @@ export async function lookupPending(ctx: Ctx, operationKey: string) {
   )
 }
 
-export async function reconcile(ctx: Ctx, notice: Notice) {
+export async function reconcile(ctx: Ctx, notice: Notice, staffId?: Id<"staffMembers">) {
   const { db } = ctx
   const { operationKey, kind, provider, status, externalId } = notice
   const result = { status, externalId, resolvedAt: status === "pending" ? undefined : Date.now() }
@@ -680,7 +828,7 @@ export async function reconcile(ctx: Ctx, notice: Notice) {
       tx.refundAllocationId && (await db.get("refundAllocations", tx.refundAllocationId))
     const parent = allocation && (await db.get("refunds", allocation.refundId))
     check(parent && parent.status === "reserved" && parent.orderId === order._id, "Invalid refund")
-    await settle(ctx, parent._id)
+    await settle(ctx, parent._id, staffId)
   }
   return status
 }
@@ -756,6 +904,7 @@ type ServiceArgs = {
   orderId?: Order["_id"]
   requestKey: string
   reason: string
+  publicNote?: string
   amountMinor?: bigint
   holdId?: Id<"walletHolds">
   lines?: readonly RefundLine[]
@@ -769,6 +918,7 @@ export async function executeService(
   const { db } = ctx
   const staffId = (await staff(ctx))._id
   const { orderId, requestKey, reason } = args
+  const publicNote = args.publicNote?.trim() || undefined
   check(reason.trim() && requestKey.trim(), "Reason and request key are required")
   const action = serviceAction(codes[kind])
   const order = orderId ? await db.get("orders", orderId) : null
@@ -788,8 +938,9 @@ export async function executeService(
         (orderId ? ticket.orderId === orderId : ticket.customerId === customerId),
       "Invalid ticket target",
     )
+    check(!publicNote || reply.visibleToCustomer, "Internal replies cannot include a public note")
   }
-  const context = { staffId, customerId, orderId, reason, replyId, requestKey }
+  const context = { staffId, customerId, orderId, reason, publicNote, replyId, requestKey }
   const previous = await db
     .query("serviceActions")
     .withIndex("by_requestKey", (q) => q.eq("requestKey", requestKey))
@@ -848,6 +999,20 @@ export async function executeService(
     holdId: result.holdId as Id<"walletHolds"> | undefined,
     refundId: result.refundId as Id<"refunds"> | undefined,
     finishedAt: result.status === "succeeded" ? Date.now() : undefined,
+  })
+  await ctx.runMutation(components.auditlog.api.record, {
+    source: "admin",
+    result: result.status === "succeeded" ? "success" : "processing",
+    subjectId: customerId,
+    actor: { type: "user", id: staffId },
+    action: "service." + kind,
+    summary: order?.number ?? customerId ?? id,
+    requestId: requestKey,
+    targets: [
+      { type: "service_action", id },
+      ...(orderId ? [{ type: "order", id: orderId }] : []),
+      ...(customerId ? [{ type: "customer", id: customerId }] : []),
+    ],
   })
   return (await db.get("serviceActions", id))!
 }

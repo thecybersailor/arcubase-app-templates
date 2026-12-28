@@ -80,6 +80,7 @@ export async function execute<Args extends Input, Result>(
       operator ? undefined : actor.memberId,
       operation,
       requestId,
+      "success",
       writing ? (result.replayed ? "replayed" : "succeeded") : "read",
       target,
       result.signature ? { digest: result.signature } : {},
@@ -93,6 +94,7 @@ export async function execute<Args extends Input, Result>(
       operator ? undefined : actor?.memberId,
       operation,
       valid ? requestId : "invalid",
+      "failed",
       error.code,
     );
     return {

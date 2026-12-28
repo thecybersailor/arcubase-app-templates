@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n.js";
 import { McpConnect } from "./McpConnect.js";
 import {
   Component,
@@ -29,7 +30,7 @@ import {
   EmptyDescription,
 } from "./ui/empty.js";
 import { Button } from "./ui/button.js";
-import { useRequest } from "../lib/useRequest.js";
+import { useRequest, type Message } from "../lib/useRequest.js";
 import {
   WorkspaceContext,
   type Page,
@@ -47,7 +48,7 @@ import { Counts } from "../pages/Counts.js";
 import { Ledger } from "../pages/Ledger.js";
 
 class SubscriptionBoundary extends Component<
-  { children: ReactNode },
+  { children: ReactNode; t: (key: string) => string },
   { failed: boolean }
 > {
   state = { failed: false };
@@ -57,8 +58,10 @@ class SubscriptionBoundary extends Component<
   render() {
     return this.state.failed ? (
       <div role="alert" className="flex flex-col items-center gap-5">
-        连接中断，工作区已暂停。
-        <Button onClick={() => this.setState({ failed: false })}>重试</Button>
+        {this.props.t("连接中断，工作区已暂停。")}
+        <Button onClick={() => this.setState({ failed: false })}>
+          {this.props.t("重试")}
+        </Button>
       </div>
     ) : (
       this.props.children
@@ -99,6 +102,7 @@ const groups: Record<string, Page[]> = {
 const address = () => location.pathname + location.search + location.hash;
 
 export function Workspace({ session, onSignOut, authClient }: AppProps) {
+  const { t } = useI18n();
   const { isWebSocketConnected: connected, connectionCount } =
     useArcubaseConnectionState();
   const can = (permission: string) => session.permissions.includes(permission);
@@ -163,7 +167,7 @@ export function Workspace({ session, onSignOut, authClient }: AppProps) {
           .querySelector<HTMLElement>("main h1")
           ?.focus({ preventScroll: true });
     });
-  function go(next: string, note = "", replace = false) {
+  function go(next: string, note: Message = "", replace = false) {
     if (!id && !creating)
       trigger.current = document.activeElement as HTMLElement;
     if (next !== address())
@@ -217,9 +221,9 @@ export function Workspace({ session, onSignOut, authClient }: AppProps) {
 
   const navigation = Object.entries(groups)
     .map(([label, pages]) => ({
-      label,
+      label: t(label),
       items: pages.filter(allowed).map((key) => ({
-        label: titles[key],
+        label: t(titles[key]),
         icon: icons[key],
         href: "/" + key,
       })),
@@ -228,16 +232,19 @@ export function Workspace({ session, onSignOut, authClient }: AppProps) {
   return (
     <AppShell
       brand={session.company}
-      subtitle="进销存管理"
+      subtitle={t("进销存管理")}
       icon={Layers3}
       user={session.member.name}
       role={session.roles
         .map((r: string) => roles[r])
         .filter(Boolean)
+        .map((role) => t(role))
         .join(" · ")}
       groups={navigation}
       settingsHref="/settings"
-      title={mcp ? "MCP与智能体" : path === "/settings" ? "设置" : undefined}
+      title={
+        mcp ? t("MCP与智能体") : path === "/settings" ? t("设置") : undefined
+      }
       active={
         mcp
           ? "/mcp-connect"
@@ -253,15 +260,15 @@ export function Workspace({ session, onSignOut, authClient }: AppProps) {
       onLogout={leave}
       logoutDisabled={leaving}
     >
-      {signOutError && <div role="alert">退出失败，请重试。</div>}
+      {signOutError && <div role="alert">{t("退出失败，请重试。")}</div>}
       {mcp ? (
         <McpConnect authClient={authClient} member={session.member.name} />
       ) : path === "/settings" ? (
         <>
-          <PageHeader title="设置" />
+          <PageHeader title={t("设置")} />
           <Panel className="space-y-3 p-5">
             <label className="block font-medium" htmlFor="erp-home">
-              默认首页
+              {t("默认首页")}
             </label>
             <NativeSelect
               id="erp-home"
@@ -287,10 +294,12 @@ export function Workspace({ session, onSignOut, authClient }: AppProps) {
               )}
             </NativeSelect>
             <p className="text-sm text-muted-foreground">
-              仅对当前浏览器的本人账号生效。下次从应用首页进入时打开所选页面。
+              {t(
+                "仅对当前浏览器的本人账号生效。下次从应用首页进入时打开所选页面。",
+              )}
             </p>
             {storageError && (
-              <p role="alert">无法保存，请检查浏览器存储权限。</p>
+              <p role="alert">{t("无法保存，请检查浏览器存储权限。")}</p>
             )}
           </Panel>
         </>
@@ -298,10 +307,12 @@ export function Workspace({ session, onSignOut, authClient }: AppProps) {
         <Empty>
           <ShieldAlert />
           <EmptyHeader>
-            <EmptyTitle>{unavailable}</EmptyTitle>
-            <EmptyDescription>请核对当前岗位和访问地址。</EmptyDescription>
+            <EmptyTitle>{t(unavailable)}</EmptyTitle>
+            <EmptyDescription>
+              {t("请核对当前岗位和访问地址。")}
+            </EmptyDescription>
           </EmptyHeader>
-          <Button onClick={() => go(home, "", true)}>返回工作区</Button>
+          <Button onClick={() => go(home, "", true)}>{t("返回工作区")}</Button>
         </Empty>
       ) : (
         <ReadContext.Provider
@@ -322,7 +333,7 @@ export function Workspace({ session, onSignOut, authClient }: AppProps) {
               request,
             }}
           >
-            <SubscriptionBoundary key={page}>
+            <SubscriptionBoundary t={t} key={page}>
               <Screen />
             </SubscriptionBoundary>
           </WorkspaceContext.Provider>

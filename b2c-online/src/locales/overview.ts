@@ -14,8 +14,8 @@ export const overviewZh: Record<string, string> = {
   "Order value breakdown": "订单金额明细",
   Shipping: "运费",
   "Previous {count} days": "此前 {count} 天",
-  "Order value includes shipping and discounts. Cancelled orders are excluded. Refunds are recorded separately.":
-    "订单金额已计入运费并扣除折扣，不含已取消的订单。退款单独记录。",
+  "Order value includes shipping, tax and discounts. Cancelled orders are excluded. Refunds are recorded separately.":
+    "订单金额已计入运费、税费并扣除折扣，不含已取消的订单。退款单独记录。",
   "Order value over time": "订单金额趋势",
   "Last {count} days": "最近 {count} 天",
   Selected: "本期",

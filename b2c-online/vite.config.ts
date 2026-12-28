@@ -19,7 +19,7 @@ function demo(): Plugin {
           req.setEncoding("utf8")
           for await (const chunk of req) {
             body += chunk
-            if (body.length > 65536) throw Error("Request too large")
+            if (body.length > 1048576) throw Error("Request too large")
           }
           const { method, args } = JSON.parse(body, (_, v) =>
             v && typeof v.$bigint === "string" ? BigInt(v.$bigint) : v,

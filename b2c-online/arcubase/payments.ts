@@ -1,3 +1,4 @@
+import { checkDispatch } from "./lib/aftercare.js"
 import { v } from "arcubase/values"
 import { mutation, internalMutation, internalAction } from "./_generated/server.js"
 import { internal } from "./_generated/api.js"
@@ -44,6 +45,7 @@ export const cancel = mutation({
         }
       return { status: "succeeded" as const }
     }
+    await checkDispatch(ctx, row._id)
     return cancelOrder(ctx, row, requestKey, "Customer cancellation")
   },
 })
@@ -63,9 +65,9 @@ const notice = {
 export const resolve = mutation({
   args: notice,
   async handler(ctx, args) {
-    await staff(ctx)
+    const member = await staff(ctx)
     check(args.provider === "manual", "Only manual payments can be reconciled by staff")
-    return applyResult(ctx, args)
+    return applyResult(ctx, args, member._id)
   },
 })
 export const lookup = mutation({
@@ -80,7 +82,10 @@ export const retryRefund = mutation({
   args: { refundAllocationId: v.id("refundAllocations") },
   handler: (ctx, args) => retry(ctx, args.refundAllocationId),
 })
-export const reconcile = internalMutation({ args: notice, handler: applyResult })
+export const reconcile = internalMutation({
+  args: notice,
+  handler: (ctx, args) => applyResult(ctx, args),
+})
 export const dispatch = internalAction({
   args: { ...operation, originalExternalId: v.optional(v.string()), lookup: v.boolean() },
   async handler(ctx, args): Promise<void> {

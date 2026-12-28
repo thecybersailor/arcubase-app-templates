@@ -68,7 +68,13 @@ test("partial shipments consume stock exactly once and the final shipment closes
   await db.patch("payments", paymentId, { status: "succeeded" })
   const first = await ship()
   assert.equal(await ship(), first)
-  await assert.rejects(ship({ trackingNumber: "changed" }))
+  await assert.rejects(call("buyer", "admin.ship", args), /Staff access denied/)
+  await assert.rejects(ship({ trackingNumber: "changed" }), /Shipment request conflict/)
+  await assert.rejects(ship({ carrier: "Other" }), /Shipment request conflict/)
+  await assert.rejects(
+    ship({ lines: [{ ...args.lines[0], quantity: 2n }] }),
+    /Shipment request conflict/,
+  )
   await assert.rejects(ship({ requestKey: "two" }))
   assert.equal(rows("orders")[0].status, "open")
   assert.equal(rows("inventoryLevels")[0].committed, 1n)
@@ -79,6 +85,103 @@ test("partial shipments consume stock exactly once and the final shipment closes
   assert.equal(rows("inventoryLevels")[0].onHand, 1n)
   assert.equal(rows("inventoryLevels")[0].committed, 0n)
   assert.equal(rows("fulfillments").length, 2)
+})
+
+test("long Unicode shipment keys keep the original value and replay a compact receipt", async () => {
+  const { ship, rows, component } = await fixture()
+  const requestKey = "📦".repeat(150)
+  const fulfillmentId = await ship({ requestKey })
+  assert.equal(await ship({ requestKey }), fulfillmentId)
+  assert.equal(rows("fulfillments")[0].requestKey, requestKey)
+  const receipts = component("idempotency", "idempotencyRecords")
+  assert.equal(receipts.length, 1)
+  const [receipt] = receipts
+  assert.equal(receipt.scope, "fulfillment")
+  assert.equal(receipt.operation, "ship")
+  assert.match(String(receipt.key), /^[a-f0-9]{64}$/)
+  assert.equal(receipt.status, "succeeded")
+  assert.equal(receipt.expiresAt, undefined)
+  const result = JSON.parse(String(receipt.resultSnapshot))
+  assert.deepEqual(result, { fulfillmentId, requestDigest: result.requestDigest })
+  assert.match(result.requestDigest, /^[a-f0-9]{64}$/)
+})
+
+test("a closed order replays reordered lines without loading shipment details", async () => {
+  const { db, ship, rows, args, orderId } = await fixture()
+  const [line] = rows("fulfillmentOrderLines")
+  await db.patch("fulfillmentOrderLines", line._id, { quantity: 1n })
+  const [{ variantId }] = rows("orderLines")
+  await db.patch("orderLines", line.orderLineId, { quantity: 1n })
+  const orderLineId = await db.insert("orderLines", { orderId, variantId, quantity: 1n })
+  const fulfillmentOrderLineId = await db.insert("fulfillmentOrderLines", {
+    fulfillmentOrderId: args.fulfillmentOrderId,
+    orderLineId,
+    inventoryLevelId: line.inventoryLevelId,
+    quantity: 1n,
+    fulfilledQuantity: 0n,
+  })
+  const lines = [...args.lines, { fulfillmentOrderLineId, quantity: 1n }]
+  const first = await ship({ lines })
+  assert.equal(rows("orders")[0].status, "closed")
+  const query = db.query
+  db.query = (table) => {
+    assert.notEqual(table, "fulfillmentLines")
+    return query(table)
+  }
+  assert.equal(await ship({ lines: lines.reverse() }), first)
+  await assert.rejects(ship({ lines: [lines[0], lines[0]] }), /Shipment request conflict/)
+  assert.equal(rows("inventoryLevels")[0].onHand, 1n)
+})
+
+test("a request key is scoped to one fulfillment order", async () => {
+  const { db, ship, rows, orderId } = await fixture()
+  const first = await ship()
+  const locationId = await db.insert("locations", { active: true })
+  const fulfillmentOrderId = await db.insert("fulfillmentOrders", {
+    orderId,
+    locationId,
+    status: "open",
+    mode: "pickup",
+  })
+  const variantId = await db.insert("productVariants", {})
+  const inventoryLevelId = await db.insert("inventoryLevels", {
+    variantId,
+    locationId,
+    onHand: 1n,
+    committed: 1n,
+  })
+  const orderLineId = await db.insert("orderLines", { orderId, variantId, quantity: 1n })
+  const fulfillmentOrderLineId = await db.insert("fulfillmentOrderLines", {
+    fulfillmentOrderId,
+    inventoryLevelId,
+    orderLineId,
+    quantity: 1n,
+    fulfilledQuantity: 0n,
+  })
+  const patch = { fulfillmentOrderId, lines: [{ fulfillmentOrderLineId, quantity: 1n }] }
+  const second = await ship(patch)
+  assert.notEqual(second, first)
+  assert.equal(await ship({ ...patch, trackingNumber: "", carrier: "" }), second)
+  assert.equal(rows("fulfillments").length, 2)
+})
+
+test("a failed receipt rolls back shipment writes and allows the same key to retry", async () => {
+  const { ship, rows, component, failNext, args } = await fixture()
+  const shipment = { lines: [{ ...args.lines[0], quantity: 2n }] }
+  failNext("idempotency", "idempotencyRecords", "replace")
+  await assert.rejects(ship(shipment), /Injected failure: idempotency.idempotencyRecords/)
+  assert.equal(component("idempotency", "idempotencyRecords").length, 0)
+  assert.equal(rows("fulfillments").length, 0)
+  assert.equal(rows("fulfillmentLines").length, 0)
+  assert.equal(rows("fulfillmentOrderLines")[0].fulfilledQuantity, 0n)
+  assert.equal(rows("inventoryLevels")[0].onHand, 3n)
+  assert.equal(rows("inventoryLevels")[0].committed, 2n)
+  assert.equal(rows("orders")[0].revision, 0n)
+  assert.equal(rows("orders")[0].status, "open")
+  assert.equal(rows("fulfillmentOrders")[0].status, "open")
+  const first = await ship(shipment)
+  assert.equal(await ship(shipment), first)
+  assert.equal(rows("inventoryLevels")[0].onHand, 1n)
 })
 
 test("return quantities are scoped to the shipment and only the manager can restock once", async () => {
@@ -209,4 +312,54 @@ test("a failed tracking attempt schedules one retry without changing inventory",
     rows("fulfillments")[0],
   )
   assert.equal(rows("inventoryLevels")[0].onHand, 2n)
+})
+
+test("staff snapshots expose shipment details only for visible fulfillment tasks", async () => {
+  const { db, call, ship, args, orderId } = await fixture()
+  const fulfillmentId = await ship()
+  await db.insert("trackingEvents", { fulfillmentId, description: "In transit" })
+  await db.patch("orders", orderId, { email: "buyer@example.org", checkoutKey: "private" })
+  const picker = () => call("picker", "admin.snapshot")
+  const visible = await picker()
+  assert.equal(visible.orders[0].email, "")
+  assert.equal(visible.orders[0].checkoutKey, "")
+  assert.equal(visible.orders[0].totalMinor, 0n)
+  assert.equal(visible.payments.length, 0)
+  assert.equal(visible.fulfillments.length, 1)
+  assert.equal(visible.fulfillmentLines.length, 1)
+  assert.equal(visible.trackingEvents.length, 1)
+
+  await db.patch("fulfillmentOrders", args.fulfillmentOrderId, { status: "cancelled" })
+  const hidden = await picker()
+  for (const table of [
+    "orders",
+    "orderLines",
+    "fulfillmentOrders",
+    "fulfillmentOrderLines",
+    "fulfillments",
+    "fulfillmentLines",
+    "trackingEvents",
+  ]) {
+    assert.deepEqual(hidden[table], [], table)
+  }
+  assert.equal((await call("manager", "admin.snapshot")).trackingEvents.length, 1)
+})
+
+test("manual waybill events require staff, validate the shipment and tolerate a retry", async () => {
+  const { call, ship, rows } = await fixture()
+  const fulfillmentId = await ship()
+  const event = {
+    status: "delivered",
+    occurredAt: Date.now(),
+    description: "Handed over",
+    eventKey: "proof",
+  }
+  await assert.rejects(
+    call("buyer", "tracking.recordManual", { fulfillmentId, event }),
+    /Staff access denied/,
+  )
+  await call("picker", "tracking.recordManual", { fulfillmentId, event })
+  await call("picker", "tracking.recordManual", { fulfillmentId, event })
+  assert.equal(rows("fulfillments")[0].deliveredAt, event.occurredAt)
+  assert.equal(rows("trackingEvents").length, 1)
 })

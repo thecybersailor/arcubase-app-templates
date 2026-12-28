@@ -1,3 +1,6 @@
+import { appEn } from "./locales/app";
+import { errorMessage } from "./locales/messages";
+import { useI18n } from "./i18n";
 import { defineSheet, field } from "@arcubase-packages/sheet-reader";
 import { SheetReader } from "@arcubase-packages/sheet-reader-react";
 import "@arcubase-packages/sheet-reader-react/styles.css";
@@ -47,6 +50,8 @@ import { TaskActions } from "./Tasks";
 import { ReportLogs } from "./Reports";
 
 function Create(p: Props & { close: () => void }) {
+  const { t: tr } = useI18n();
+
   const { data: d, run, go } = p;
   const products = d.items.filter((i) => i.active && i.supplyType !== "buy");
   const [itemId, setItem] = useState<string>(products[0]?._id ?? ""),
@@ -55,7 +60,7 @@ function Create(p: Props & { close: () => void }) {
     [saveTemplate, save] = useState(false);
   const [saving, busy] = useState(false);
   return (
-    <Modal title="创建工单" close={p.close}>
+    <Modal title={tr("创建工单")} close={p.close}>
       <form
         className="stack"
         onSubmit={async (e) => {
@@ -87,11 +92,11 @@ function Create(p: Props & { close: () => void }) {
       >
         <div className="fields">
           <Label>
-            工单编号
-            <Input name="no" placeholder="留空自动生成" />
+            {tr("工单编号")}
+            <Input name="no" placeholder={tr("留空自动生成")} />
           </Label>
           <Label>
-            产品
+            {tr("产品")}
             <SelectField
               required
               value={itemId}
@@ -108,7 +113,7 @@ function Create(p: Props & { close: () => void }) {
             </SelectField>
           </Label>
           <Label>
-            计划数
+            {tr("计划数")}
             <Input
               type="number"
               step="any"
@@ -119,11 +124,11 @@ function Create(p: Props & { close: () => void }) {
             />
           </Label>
           <Label>
-            计划结束时间
+            {tr("计划结束时间")}
             <DateField type="datetime-local" name="end" />
           </Label>
           <Label>
-            优先级
+            {tr("优先级")}
             <Input
               name="priority"
               type="number"
@@ -135,7 +140,7 @@ function Create(p: Props & { close: () => void }) {
           </Label>
           <Label className="inline-check">
             <Checkbox name="urgent" />
-            加急工单
+            {tr("加急工单")}
           </Label>
         </div>
         <RouteEditor
@@ -152,31 +157,31 @@ function Create(p: Props & { close: () => void }) {
                 checked={saveTemplate}
                 onCheckedChange={(next) => save(next === true)}
               />
-              保存为模板
+              {tr("保存为模板")}
             </Label>
             {saveTemplate && (
               <Input
                 required
                 name="templateName"
-                placeholder="输入新模板名称"
+                placeholder={tr("输入新模板名称")}
               />
             )}
           </div>
           <Label>
-            备注
+            {tr("备注")}
             <Input name="remark" />
           </Label>
         </div>
         <div className="toolbar right">
           <Button variant="outline" type="button" onClick={p.close}>
-            取消
+            {tr("取消")}
           </Button>
           <Button
             variant="default"
             className="primary"
             disabled={!steps.length || saving}
           >
-            确认创建
+            {tr("确认创建")}
           </Button>
         </div>
       </form>
@@ -184,44 +189,50 @@ function Create(p: Props & { close: () => void }) {
   );
 }
 
-const orderSheet = defineSheet({
-  fields: {
-    no: field.string("工单编号"),
-    code: field.string("产品编号"),
-    // Preserve the exact decimal text expected by the production mutation.
-    planQty: field.string("计划数"),
-  },
-});
-const orderImport = {
-  ...orderSheet,
-  async open(file: File, options: { signal: AbortSignal }) {
-    if (file.size > 10 * 1024 * 1024) throw Error("文件大小不能超过 10 MB");
-    return orderSheet.open(file, options);
-  },
-};
-
 function ImportOrders({ run, data }: Props) {
+  const { t: tr, locale } = useI18n();
+
+  const header = (key: keyof typeof appEn) =>
+    field.string(tr(key)).aliases([locale === "en-US" ? key : appEn[key]]);
+  const orderSheet = defineSheet({
+    fields: {
+      no: header("工单编号"),
+      code: header("产品编号"),
+      // Preserve the exact decimal text expected by the production mutation.
+      planQty: header("计划数"),
+    },
+  });
+  const orderImport = {
+    ...orderSheet,
+    async open(file: File, options: { signal: AbortSignal }) {
+      if (file.size > 10 * 1024 * 1024)
+        throw Error(tr("文件大小不能超过 10 MB"));
+      return orderSheet.open(file, options);
+    },
+  };
+
   return (
     <SheetReader
       schema={orderImport}
-      locale="zh-CN"
-      title="批量导入工单"
+      locale={locale === "en-US" ? "en" : "zh-CN"}
+      title={tr("批量导入工单")}
       instructions={
         <>
           <p>
-            选择 XLSX 或 CSV 文件（不超过 10 MB），每次可导入 1 至 100
-            张工单。请确认产品已设置默认工艺路线。
+            {tr(
+              "选择 XLSX 或 CSV 文件（不超过 10 MB），每次可导入 1 至 100 张工单。请确认产品已设置默认工艺路线。",
+            )}
           </p>
           <Button
             variant="link"
             type="button"
             onClick={() =>
-              csv("导入工单模板", [
+              csv(tr("导入工单模板"), [
                 Object.values(orderSheet.fields).map((f) => f.label),
               ])
             }
           >
-            下载 CSV 模板
+            {tr("下载 CSV 模板")}
           </Button>
         </>
       }
@@ -230,34 +241,41 @@ function ImportOrders({ run, data }: Props) {
         const seen = new Set<string>();
         for await (const rows of sheet.batches(101)) {
           if (orders.length + rows.length > 100)
-            throw Error("单次最多导入 100 张工单");
+            throw Error(tr("单次最多导入 100 张工单"));
           for (const { data: row, rowNumber } of rows) {
             const no = row.no?.trim();
             const code = row.code?.trim();
             const planQty = row.planQty?.trim();
-            const prefix = "第 " + rowNumber + " 行：";
+            const prefix = tr("第 {row} 行：", { row: rowNumber });
             if (!no || !code || !planQty)
               throw Error(
-                prefix + "请检查工单编号、产品编号和计划数的映射与内容",
+                prefix + tr("请检查工单编号、产品编号和计划数的映射与内容"),
               );
-            if (seen.has(no)) throw Error(prefix + "工单编号重复：" + no);
+            if (seen.has(no)) throw Error(prefix + tr("工单编号重复：") + no);
             seen.add(no);
             if (!/^\d+(?:\.\d+)?$/.test(planQty) || !/[1-9]/.test(planQty))
-              throw Error(prefix + "计划数必须为正数");
+              throw Error(prefix + tr("计划数必须为正数"));
             const product = data.items.find(
               (item) => item.code === code && item.active,
             );
-            if (!product) throw Error(prefix + "产品不存在或已停用：" + code);
+            if (!product)
+              throw Error(prefix + tr("产品不存在或已停用：") + code);
             orders.push({ no, itemId: product._id, planQty });
           }
         }
-        if (!orders.length) throw Error("请选择包含工单数据的工作表");
-        await run("createOrder", { orders });
+        if (!orders.length) throw Error(tr("请选择包含工单数据的工作表"));
+        try {
+          await run("createOrder", { orders });
+        } catch (error) {
+          if (error instanceof Error)
+            throw new Error(errorMessage(tr, error.message));
+          throw error;
+        }
       }}
     >
       <Button variant="outline">
         <Upload />
-        导入
+        {tr("导入")}
       </Button>
     </SheetReader>
   );
@@ -271,6 +289,8 @@ const verbs: Record<string, string> = {
   urgent: "切换加急",
 };
 function Detail(p: Props & { o: Order; mobile: boolean }) {
+  const { t: tr } = useI18n();
+
   const ask = useAsk();
   const { o, data: d, go, mobile, run } = p;
   const item = byId(d.items, o.itemId),
@@ -291,7 +311,7 @@ function Detail(p: Props & { o: Order; mobile: boolean }) {
     <div className="stack">
       {!mobile && (
         <PageHeader
-          title="工单详情"
+          title={tr("工单详情")}
           actions={
             <>
               <Button
@@ -299,12 +319,12 @@ function Detail(p: Props & { o: Order; mobile: boolean }) {
                 onClick={() => go("/production/work-orders")}
               >
                 <ArrowLeft />
-                返回工单
+                {tr("返回工单")}
               </Button>
               {!!d.printTemplates.length && (
                 <Button variant="outline" onClick={() => go("/print/" + o._id)}>
                   <Printer />
-                  打印流转卡
+                  {tr("打印流转卡")}
                 </Button>
               )}
             </>
@@ -315,23 +335,23 @@ function Detail(p: Props & { o: Order; mobile: boolean }) {
         <div className="toolbar">
           <h2>{o.no}</h2>
           <Status value={o.status} />
-          {o.urgent && <Badge className="badge red">加急</Badge>}
+          {o.urgent && <Badge className="badge red">{tr("加急")}</Badge>}
         </div>
         <div className="order-info">
           <div>
-            <small>产品信息</small>
+            <small>{tr("产品信息")}</small>
             {item?.code} · {item?.name} {item?.spec}
           </div>
           <div>
-            <small>完工数 / 计划数</small>
+            <small>{tr("完工数 / 计划数")}</small>
             {o.finishedQty} / {o.planQty} {item?.unit}
           </div>
           <div className={late(o) ? "danger" : ""}>
-            <small>计划结束时间</small>
+            <small>{tr("计划结束时间")}</small>
             {date(o.planEnd)}
           </div>
           <div>
-            <small>优先级</small>
+            <small>{tr("优先级")}</small>
             {o.priority}
           </div>
         </div>
@@ -352,7 +372,12 @@ function Detail(p: Props & { o: Order; mobile: boolean }) {
                 onClick={async () => {
                   if (
                     a !== "urgent" &&
-                    !(await ask("确认" + verbs[a] + " " + o.no + "？"))
+                    !(await ask(
+                      tr("确认{action} {no}？", {
+                        action: tr(verbs[a]),
+                        no: o.no,
+                      }),
+                    ))
                   )
                     return;
                   await run(a, { workOrderId: o._id })
@@ -362,7 +387,11 @@ function Detail(p: Props & { o: Order; mobile: boolean }) {
                     .catch(() => {});
                 }}
               >
-                {a === "urgent" ? (o.urgent ? "取消加急" : "加急") : verbs[a]}
+                {a === "urgent"
+                  ? o.urgent
+                    ? tr("取消加急")
+                    : tr("加急")
+                  : tr(verbs[a])}
               </Button>
             ))}
         </div>
@@ -377,7 +406,7 @@ function Detail(p: Props & { o: Order; mobile: boolean }) {
               className={t === tab ? "active" : ""}
               onClick={() => setTab(t)}
             >
-              {t}
+              {tr(t)}
             </Button>
           ))}
         </div>
@@ -394,13 +423,14 @@ function Detail(p: Props & { o: Order; mobile: boolean }) {
                     <Ring rate={pct(s.goodQty, s.planQty)} />
                   </div>
                   <p>
-                    计划 {s.planQty}　良品 {s.goodQty}　不良 {s.defectQty}
+                    {tr("计划")} {s.planQty} {tr("良品")} {s.goodQty}{" "}
+                    {tr("不良")} {s.defectQty}
                   </p>
                   <p>
-                    {byId(d.lines, s.lineId)?.name ?? "待定机台"} ·{" "}
+                    {byId(d.lines, s.lineId)?.name ?? tr("待定机台")} ·{" "}
                     {s.assigneeMemberIds
-                      .map((id) => person(d, id))
-                      .join("、") || "未分配"}
+                      .map((id) => person(tr, d, id))
+                      .join(tr("、")) || tr("未分配")}
                   </p>
                   {actions(s)}
                 </div>
@@ -415,7 +445,7 @@ function Detail(p: Props & { o: Order; mobile: boolean }) {
                 [
                   "状态",
                   (s) => <Status value={s.status} />,
-                  (s) => labels[s.status],
+                  (s) => tr(labels[s.status]),
                 ],
                 ["计划数", (s) => s.planQty],
                 ["良品数", (s) => s.goodQty],
@@ -423,8 +453,9 @@ function Detail(p: Props & { o: Order; mobile: boolean }) {
                 [
                   "分配人",
                   (s) =>
-                    s.assigneeMemberIds.map((id) => person(d, id)).join("、") ||
-                    "未分配",
+                    s.assigneeMemberIds
+                      .map((id) => person(tr, d, id))
+                      .join(tr("、")) || tr("未分配"),
                 ],
                 ["机台", (s) => byId(d.lines, s.lineId)?.name],
                 [
@@ -447,7 +478,8 @@ function Detail(p: Props & { o: Order; mobile: boolean }) {
               ["损耗率", (l) => Number(l.scrapRate) * 100 + "%"],
               [
                 "领料方式",
-                (l) => (l.issueMethod === "pick" ? "手工领料" : "报工扣料"),
+                (l) =>
+                  l.issueMethod === "pick" ? tr("手工领料") : tr("报工扣料"),
               ],
             ]}
           />
@@ -456,35 +488,35 @@ function Detail(p: Props & { o: Order; mobile: boolean }) {
         {tab === "生产履历" && (
           <ol className="timeline">
             {[
-              [o.createdAt, "创建工单"],
-              [o.actualStart, "下发工单"],
-              [o.actualEnd, labels[o.status]],
+              [o.createdAt, tr("创建工单")],
+              [o.actualStart, tr("下发工单")],
+              [o.actualEnd, tr(labels[o.status])],
               ...d.operationAssignments
                 .filter((a) => stages.some((s) => s._id === a.operationId))
                 .map((a) => [
                   a.assignedAt,
-                  person(d, a.memberId) +
-                    (a.claimed ? " 领取 " : " 获派 ") +
+                  person(tr, d, a.memberId) +
+                    (a.claimed ? tr(" 领取 ") : tr(" 获派 ")) +
                     byId(stages, a.operationId)?.processName,
                 ]),
               ...d.workSessions
                 .filter((a) => stages.some((s) => s._id === a.operationId))
                 .map((a) => [
                   a.startedAt,
-                  person(d, a.memberId) +
-                    " 开工 · " +
+                  person(tr, d, a.memberId) +
+                    tr(" 开工 · ") +
                     byId(stages, a.operationId)?.processName,
                 ]),
               ...logs.map((l) => [
                 l.createdAt,
-                person(d, l.memberId) +
+                person(tr, d, l.memberId) +
                   " · " +
                   byId(stages, l.operationId)?.processName +
-                  " 良品 " +
+                  tr(" 良品 ") +
                   l.goodQty +
-                  "，不良 " +
+                  tr("，不良 ") +
                   l.defectQty +
-                  (l.reversed ? "（已冲销）" : ""),
+                  (l.reversed ? tr("（已冲销）") : ""),
               ]),
             ]
               .filter((a) => a[0])
@@ -503,6 +535,8 @@ function Detail(p: Props & { o: Order; mobile: boolean }) {
 }
 
 export default function Orders(p: Props) {
+  const { t: tr } = useI18n();
+
   const ask = useAsk();
   const { data: d, path, go, run } = p;
   const mobile = path.startsWith("/m/"),
@@ -574,7 +608,7 @@ export default function Orders(p: Props) {
               select([]);
             }}
           >
-            {labels[st] ?? "全部"}{" "}
+            {tr(labels[st] ?? "全部")}{" "}
             <b>{all.filter((o) => !st || o.status === st).length}</b>
           </Button>
         ))}
@@ -596,16 +630,16 @@ export default function Orders(p: Props) {
           }}
         >
           <Filter />
-          逾期
+          {tr("逾期")}
         </Button>
         <SelectField
-          aria-label="排序"
+          aria-label={tr("排序")}
           value={sort}
           onValueChange={(next) => setSort(next)}
         >
           {["最新创建", "优先级", "计划结束时间"].map((x) => (
             <Choice key={x} value={x}>
-              {x}
+              {tr(x)}
             </Choice>
           ))}
         </SelectField>
@@ -622,23 +656,22 @@ export default function Orders(p: Props) {
               onClick={() => go("/print/" + selected.join(","))}
             >
               <Printer />
-              批量打印 ({selected.length})
+              {tr("批量打印 ({count})", { count: selected.length })}
             </Button>
           )}
           {planner && (
             <SelectField
-              aria-label="批量操作"
+              aria-label={tr("批量操作")}
               value=""
               onValueChange={async (next) => {
                 const key = next;
                 if (
                   key &&
                   (await ask(
-                    "确认对 " +
-                      selected.length +
-                      " 张工单执行" +
-                      verbs[key] +
-                      "？",
+                    tr("确认对 {count} 张工单执行{action}？", {
+                      count: selected.length,
+                      action: tr(verbs[key]),
+                    }),
                   ))
                 ) {
                   await run(key, { workOrderIds: selected })
@@ -647,10 +680,10 @@ export default function Orders(p: Props) {
                 }
               }}
             >
-              <Choice value="">批量操作</Choice>
+              <Choice value="">{tr("批量操作")}</Choice>
               {Object.entries(verbs).map(([k, v]) => (
                 <Choice value={k} key={k}>
-                  {v}
+                  {tr(v)}
                 </Choice>
               ))}
             </SelectField>
@@ -663,7 +696,7 @@ export default function Orders(p: Props) {
     <PagePanel
       mobile={mobile}
       className={mobile ? "mobile-orders" : "order-list"}
-      title="工单"
+      title={tr("工单")}
       actions={
         planner && (
           <>
@@ -673,7 +706,7 @@ export default function Orders(p: Props) {
               onClick={() => setCreating(true)}
             >
               <Plus />
-              创建工单
+              {tr("创建工单")}
             </Button>
             <ImportOrders {...p} />
           </>
@@ -695,7 +728,7 @@ export default function Orders(p: Props) {
                 select([]);
               }}
             >
-              {t}
+              {tr(t)}
             </Button>
           ))}
         </div>
@@ -714,8 +747,8 @@ export default function Orders(p: Props) {
                 {item(o)?.name} · {item(o)?.code}
               </h3>
               <p className={late(o) ? "danger" : ""}>
-                <Clock3 size={14} /> {date(o.planEnd)}　完成 {o.finishedQty}/
-                {o.planQty}
+                <Clock3 size={14} /> {date(o.planEnd)} {tr("完成")}{" "}
+                {o.finishedQty}/{o.planQty}
               </p>
               {progress(o)}
             </article>
@@ -751,7 +784,7 @@ export default function Orders(p: Props) {
               "计划结束时间",
               (o) => (
                 <span className={late(o) ? "danger" : ""}>
-                  {date(o.planEnd)} {late(o) && "逾期"}
+                  {date(o.planEnd)} {late(o) && tr("逾期")}
                 </span>
               ),
               (o) => date(o.planEnd),
@@ -759,7 +792,7 @@ export default function Orders(p: Props) {
             [
               "状态",
               (o) => <Status value={o.status} />,
-              (o) => labels[o.status],
+              (o) => tr(labels[o.status]),
             ],
             [
               "工单进度",
@@ -781,7 +814,7 @@ export default function Orders(p: Props) {
                     className="link"
                     onClick={() => view(o)}
                   >
-                    查看
+                    {tr("查看")}
                   </Button>
                   {!!d.printTemplates.length && (
                     <Button
@@ -789,7 +822,7 @@ export default function Orders(p: Props) {
                       className="link"
                       onClick={() => go("/print/" + o._id)}
                     >
-                      打印
+                      {tr("打印")}
                     </Button>
                   )}
                 </div>

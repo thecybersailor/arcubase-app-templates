@@ -76,14 +76,27 @@ export const flatShipping: PriceCalculator = {
   version: "1",
   stage: "shipping",
   priority: 10,
-  calculate: ({ shippingMinor }) => [
-    {
-      key: "shipping",
-      basisMinor: shippingMinor,
-      deltaMinor: shippingMinor,
-      basisJson: "{}",
-    },
-  ],
+  calculate({ shippingMinor, lines }) {
+    let flatMinor: bigint | undefined
+    const basis = lines.map(({ key, quantity, shippingBasis }) => {
+      if (shippingBasis?.source === "flat") {
+        flatMinor = shippingBasis.flatMinor
+        return { key, quantity, source: "flat" }
+      }
+      return { key, quantity, ...shippingBasis }
+    })
+    return [
+      {
+        key: "shipping",
+        basisMinor: shippingMinor,
+        deltaMinor: shippingMinor,
+        basisJson: JSON.stringify(
+          { flatMinor, lines: basis },
+          (_, value) => (typeof value === "bigint" ? String(value) : value),
+        ),
+      },
+    ]
+  },
 }
 
 function merge(item: PricedItem, step: PriceCalculator, delta: PriceDelta) {
@@ -137,10 +150,24 @@ function pricingStep(step: PriceCalculator): Middleware<PricingContext> {
   }
 }
 
+export type SaleLine = Quote["lines"][number] & {
+  selection?: {
+    locationId?: string
+    pickup?: boolean
+    service?: string
+    country?: string
+  }
+  taxBps?: bigint
+  bundle?: readonly { variantId: string; quantity: bigint }[]
+  untracked?: boolean
+  allowBackorder?: boolean
+}
+export type SaleQuote = Omit<Quote, "lines"> & { lines: readonly SaleLine[] }
+
 export async function runPricing(
-  quote: Quote,
+  quote: SaleQuote,
   calculators: readonly PriceCalculator[],
-): Promise<PricingResult> {
+): Promise<PricingResult & { taxMinor: bigint }> {
   if (!quote.currency.trim() || !quote.lines.length)
     throw Error("Missing currency or order lines")
   const items = new Map<string, PricedItem>()
@@ -199,8 +226,28 @@ export async function runPricing(
         discountMinor = assertAmount(discountMinor - change.deltaMinor)
     }
   }
+  // Each line owns its post-discount tax so quantity refunds include it.
+  let taxMinor = 0n
+  for (const line of quote.lines) {
+    if (!line.taxBps) continue
+    const item = items.get(line.key)!
+    const tax = assertAmount(
+      (item.netMinor * assertAmount(line.taxBps) + 5000n) / 10000n,
+    )
+    item.components.push({
+      step: "marketTax",
+      version: "1",
+      stage: "tax",
+      basisMinor: item.netMinor,
+      deltaMinor: tax,
+      basisJson: JSON.stringify({ taxBps: String(line.taxBps) }),
+    })
+    item.netMinor = assertAmount(item.netMinor + tax)
+    totalMinor = assertAmount(totalMinor + tax)
+    taxMinor += tax
+  }
   const shippingMinor = items.get("shipping")!.netMinor
-  if (totalMinor !== itemsMinor - discountMinor + shippingMinor)
+  if (totalMinor !== itemsMinor - discountMinor + shippingMinor + taxMinor)
     throw Error("Inconsistent pricing totals")
   const result = {
     currency: quote.currency,
@@ -208,12 +255,15 @@ export async function runPricing(
     discountMinor,
     shippingMinor,
     totalMinor,
+    taxMinor,
     items: [...items.values()],
   }
   const confirmation = JSON.stringify(
     [
       quote.currency,
-      ...quote.lines.map(({ variantId, quantity }) => [variantId, quantity]),
+      quote.destination,
+      quote.discount,
+      ...quote.lines,
       ...result.items.map((i) => [i.key, i.unitPriceMinor, i.netMinor]),
       itemsMinor,
       discountMinor,

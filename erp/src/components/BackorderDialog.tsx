@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n.js";
 import {
   Dialog,
   DialogContent,
@@ -17,6 +18,7 @@ type Props = {
   validate: (remainder: "create" | "cancel") => void;
 };
 export function BackorderDialog({ no, rows, close, validate }: Props) {
+  const { t } = useI18n();
   const focus = useReturnFocus();
   const { request } = useWorkspace();
   return (
@@ -28,33 +30,33 @@ export function BackorderDialog({ no, rows, close, validate }: Props) {
     >
       <DialogContent {...focus} showCloseButton={!request.busy}>
         <DialogHeader>
-          <DialogTitle>处理剩余需求</DialogTitle>
+          <DialogTitle>{t("处理剩余需求")}</DialogTitle>
           <DialogDescription>
-            {no} · 创建欠单将保留余量，不创建则取消剩余作业。
+            {no} {t("· 创建欠单将保留余量，不创建则取消剩余作业。")}
           </DialogDescription>
         </DialogHeader>
         {rows.map((r, i) => (
           <div key={i} className="between">
             <span>{r.name}</span>
             <b>
-              剩余 {r.left} {r.unit}
+              {t("剩余")} {r.left} {r.unit}
             </b>
           </div>
         ))}
         <Feedback />
         <DialogFooter>
           <Button variant="outline" disabled={request.busy} onClick={close}>
-            返回修改
+            {t("返回修改")}
           </Button>
           <Button
             disabled={request.busy}
             variant="secondary"
             onClick={() => validate("cancel")}
           >
-            不创建欠单
+            {t("不创建欠单")}
           </Button>
           <Button disabled={request.busy} onClick={() => validate("create")}>
-            创建欠单
+            {t("创建欠单")}
           </Button>
         </DialogFooter>
       </DialogContent>

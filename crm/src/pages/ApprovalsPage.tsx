@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n.js";
 import { PageHeader, Panel } from "../components/workspace-layout.js";
 import React, { useState } from "react";
 import { useMutation, useQuery } from "arcubase/react";
@@ -22,6 +23,7 @@ export function ApprovalsPage({
   session: ActiveSession;
   onNotify: (type: "success" | "error", text: string) => void;
 }) {
+  const { t } = useI18n();
   const canRead = Boolean(session.permissions["crm.approval.read"]?.allowed);
   const canDecide = Boolean(session.permissions["crm.approval.decide"]?.allowed);
 
@@ -42,15 +44,15 @@ export function ApprovalsPage({
 
   return (
     <>
-      <PageHeader title="转移审批" description="查看客户和销售记录的转移申请及审批进度" />
+      <PageHeader title={t("转移审批")} description={t("查看客户和销售记录的转移申请及审批进度")} />
 
       {canDecide && (
         <Panel className="divide-y">
           <h2 className="px-4 py-3 text-sm font-semibold text-stone-800">
-            待我审批（{pending.length}）
+            {t("待我审批（{count}）", { count: pending.length })}
           </h2>
           {pending.length === 0 ? (
-            <EmptyState title="暂无待您审批的转移申请" />
+            <EmptyState title={t("暂无待您审批的转移申请")} />
           ) : (
             pending.map((item) => (
               <div
@@ -59,15 +61,22 @@ export function ApprovalsPage({
               >
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
-                    <Badge>{item.data.targetType === "lead" ? "销售记录" : "客户"}</Badge>
+                    <Badge>{item.data.targetType === "lead" ? t("销售记录") : t("客户")}</Badge>
                     <span className="font-semibold text-stone-900">{item.data.targetName}</span>
                   </div>
                   <p className="text-stone-600">
-                    发起人：{item.data.requesterName} · 转移方向：{item.data.fromMemberName} →{" "}
+                    {t("发起人：")}
+                    {item.data.requesterName} {t("· 转移方向：")}
+                    {item.data.fromMemberName} →{" "}
                     <span className="font-medium text-ring">{item.data.toMemberName}</span>
-                    {item.data.cascadeOpenLeads ? "（连带转移原负责人名下未关闭的线索和商机，跳过转移审批中的记录）" : ""}
+                    {item.data.cascadeOpenLeads
+                      ? t("（连带转移原负责人名下未关闭的线索和商机，跳过转移审批中的记录）")
+                      : ""}
                   </p>
-                  <p className="text-stone-500">原因：{item.data.reason}</p>
+                  <p className="text-stone-500">
+                    {t("原因：")}
+                    {item.data.reason}
+                  </p>
                 </div>
                 <div className="flex gap-2">
                   <Button
@@ -79,7 +88,7 @@ export function ApprovalsPage({
                     }}
                   >
                     <X className="h-3.5 w-3.5" />
-                    拒绝
+                    {t("拒绝")}
                   </Button>
                   <Button
                     size="sm"
@@ -98,7 +107,7 @@ export function ApprovalsPage({
                     }}
                   >
                     <Check className="h-3.5 w-3.5" />
-                    同意转移
+                    {t("同意转移")}
                   </Button>
                 </div>
               </div>
@@ -109,10 +118,10 @@ export function ApprovalsPage({
 
       <Panel className="divide-y">
         <h2 className="px-4 py-3 text-sm font-semibold text-stone-800">
-          我发起的申请（{mine.length}）
+          {t("我发起的申请（{count}）", { count: mine.length })}
         </h2>
         {mine.length === 0 ? (
-          <EmptyState title="暂无由您发起的转移审批" />
+          <EmptyState title={t("暂无由您发起的转移审批")} />
         ) : (
           mine.map((item) => (
             <div
@@ -122,12 +131,13 @@ export function ApprovalsPage({
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <Badge className={PROC_STATUS[item.status]?.cls}>
-                    {PROC_STATUS[item.status]?.label ?? item.status}
+                    {t(PROC_STATUS[item.status]?.label ?? item.status)}
                   </Badge>
                   <span className="font-semibold text-stone-900">{item.data.targetName}</span>
                 </div>
                 <p className="text-stone-600">
-                  {item.data.fromMemberName} → {item.data.toMemberName} · 原因：{item.data.reason}
+                  {item.data.fromMemberName} → {item.data.toMemberName} {t("· 原因：")}
+                  {item.data.reason}
                 </p>
               </div>
               {item.status === "active" && (
@@ -144,7 +154,7 @@ export function ApprovalsPage({
                   }}
                 >
                   <Undo2 className="h-3.5 w-3.5" />
-                  撤回申请
+                  {t("撤回申请")}
                 </Button>
               )}
             </div>
@@ -155,7 +165,7 @@ export function ApprovalsPage({
       <Modal
         open={Boolean(rejectTarget)}
         onClose={() => setRejectTarget(null)}
-        title="拒绝转移审批"
+        title={t("拒绝转移审批")}
       >
         <form
           className="space-y-3 text-sm"
@@ -179,17 +189,17 @@ export function ApprovalsPage({
           <textarea
             rows={3}
             className="w-full rounded-lg border border-stone-200 px-3 py-2 text-sm"
-            placeholder="请填写拒绝意见（必填）…"
+            placeholder={t("请填写拒绝意见（必填）…")}
             value={rejectComment}
             onChange={(e) => setRejectComment(e.target.value)}
             required
           />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setRejectTarget(null)}>
-              取消
+              {t("取消")}
             </Button>
             <Button type="submit" variant="destructive">
-              确认拒绝
+              {t("确认拒绝")}
             </Button>
           </div>
         </form>

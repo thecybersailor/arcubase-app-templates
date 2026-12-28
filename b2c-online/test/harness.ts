@@ -1,5 +1,8 @@
 import assert from "node:assert/strict"
 
+import { createRequire } from "node:module"
+import { pathToFileURL } from "node:url"
+import { getFunctionAddress } from "arcubase/server"
 import { compareValues, type Value } from "arcubase/values"
 import schema from "../arcubase/schema.js"
 import type { Doc, TableName } from "../arcubase/_generated/dataModel.js"
@@ -13,7 +16,12 @@ type Write = {
   op: "insert" | "patch" | "replace" | "delete"
   row: Row
 }
-function makeDb(instance: string, store: Store, after: (event: Write) => void) {
+function makeDb(
+  instance: string,
+  store: Store,
+  after: (event: Write) => void,
+  tables: Record<string, { indexes: unknown }> = schema.tables,
+) {
   let seq = 0
   function rows(table: string) {
     if (instance === "root")
@@ -80,15 +88,26 @@ function makeDb(instance: string, store: Store, after: (event: Write) => void) {
       let result = structuredClone(rows(table))
       const chain = {
         withIndex(name: string, build?: (q: unknown) => unknown) {
-          const keys =
-            instance === "root"
-              ? (schema.tables[table as TableName].indexes as Record<string, readonly string[]>)[
-                  name
-                ]
-              : undefined
-          if (instance === "root") assert.ok(keys, table + "." + name)
+          const keys = (tables[table].indexes as Record<string, readonly string[]>)[name]
+          assert.ok(keys, table + "." + name)
           let position = 0
           const builder = {
+            gte(key: string, value: Value) {
+              result = result.filter((r) => compareValues(r[key] as Value, value) >= 0)
+              return builder
+            },
+            lte(key: string, value: Value) {
+              result = result.filter((r) => compareValues(r[key] as Value, value) <= 0)
+              return builder
+            },
+            gt(key: string, value: Value) {
+              result = result.filter((r) => compareValues(r[key] as Value, value) > 0)
+              return builder
+            },
+            lt(key: string, value: Value) {
+              result = result.filter((r) => compareValues(r[key] as Value, value) < 0)
+              return builder
+            },
             eq(key: string, value: unknown) {
               if (keys) assert.equal(key, keys[position++], table + "." + name)
               result = result.filter((r) => r[key] === value)
@@ -132,60 +151,155 @@ function makeDb(instance: string, store: Store, after: (event: Write) => void) {
   }
 }
 
-export function createTestEnv() {
+const packages = {
+  idempotency: "idempotency",
+  credits: "credits",
+  tags: "tags",
+  auditlog: "auditlog",
+  batches: "batch-tasks",
+  inbox: "inbox",
+  keys: "api-keys",
+  incoming: "webhook-receiver",
+  outgoing: "webhook-sender",
+  mail: "email-sender",
+  workers: "workpool",
+} as const
+type Instance = keyof typeof packages
+export function createTestEnv(env: Record<string, string> = {}) {
   const store: Store = new Map()
-  const db = makeDb("root", store, () => {})
+  const stores = new Map<string, Store>([["root", store]])
+  let fault: ((event: Write) => boolean) | undefined
+  function after(event: Write) {
+    if (fault?.(event)) {
+      fault = undefined
+      throw new Error("Injected failure: " + event.instance + "." + event.table)
+    }
+  }
+  const db = makeDb("root", store, after)
+  const children = new Map<string, ReturnType<typeof makeDb>>()
+  function component(instance: Instance, table: string) {
+    return structuredClone(stores.get(instance)?.get(table) ?? [])
+  }
+  function failNext(instance: Instance, table: string, op: Write["op"]) {
+    fault = (event) => event.instance === instance && event.table === table && event.op === op
+  }
+  async function transaction<T>(run: () => Promise<T>) {
+    const before = structuredClone(stores)
+    try {
+      return await run()
+    } catch (error) {
+      for (const [instance, entries] of stores) {
+        entries.clear()
+        for (const [table, rows] of before.get(instance) ?? []) entries.set(table, rows)
+      }
+      throw error
+    }
+  }
   function rows<T extends TableName>(table: T) {
     return structuredClone(store.get(table) ?? []) as Doc<T>[]
   }
+  type Kind = "Query" | "Mutation" | "Action"
+  type Actor = string | null
+  const dispatch = (kind: Kind, actor: Actor) => async (ref: unknown, args: Data) => {
+    const { name, reference } = getFunctionAddress(ref)
+    if (name) return invoke(actor, name.replace(":", "."), args, "nested", kind)
+    assert.ok(reference)
+    const [, instance, method] =
+      /^_reference\/childComponent\/(\w+)\/api\/(\w+)$/.exec(reference) ?? []
+    assert.ok(Object.hasOwn(packages, instance), reference)
+    const config = createRequire(import.meta.url).resolve(
+      "@arcubase-packages/" + packages[instance as Instance] + "/arcubase.config.js",
+    )
+    const entry = (name: string) => new URL("./" + name + ".js", pathToFileURL(config)).href
+    if (instance !== "mail" && !children.has(instance)) {
+      const schema = (await import(/* @vite-ignore */ entry("schema"))).default
+      const data: Store = new Map()
+      stores.set(instance, data)
+      children.set(instance, makeDb(instance, data, after, schema.tables))
+    }
+    const fn = (await import(/* @vite-ignore */ entry("api")))[method]
+    assert.ok(fn?.isPublic && fn["is" + kind], reference)
+    const ctx = {
+      db: children.get(instance),
+      env: instance === "incoming" ? { WEBHOOK_SECRET: env.TRACKING_WEBHOOK_SECRET } : env,
+    }
+    return structuredClone(await fn["invoke" + kind](() => ctx, structuredClone(args)))
+  }
+  async function invoke(
+    actor: Actor,
+    operation: string,
+    args: Data,
+    visibility: "public" | "internal" | "nested",
+    kind?: Kind,
+  ): Promise<any> {
+    const [module, method] = operation.split(".")
+    const modules: Record<string, () => Promise<Record<string, any>>> = {
+      care: () => import("../arcubase/care.js"),
+      benefits: () => import("../arcubase/benefits.js"),
+      orders: () => import("../arcubase/orders.js"),
+      experience: () => import("../arcubase/experience.js"),
+      labels: () => import("../arcubase/labels.js"),
+      notifications: () => import("../arcubase/notifications.js"),
+      mail: () => import("../arcubase/mail.js"),
+      imports: () => import("../arcubase/imports.js"),
+      tracking: () => import("../arcubase/tracking.js"),
+      admin: () => import("../arcubase/admin.js"),
+      storefront: () => import("../arcubase/storefront.js"),
+      service: () => import("../arcubase/service.js"),
+      payments: () => import("../arcubase/payments.js"),
+      integrations: () => import("../arcubase/integrations.js"),
+    }
+    assert(Object.hasOwn(modules, module))
+    const fn = (await modules[module]())[method]
+    assert.ok(
+      fn && (visibility === "nested" || (visibility === "public" ? fn.isPublic : fn.isInternal)),
+      operation,
+    )
+    const type = fn.isQuery ? "Query" : fn.isMutation ? "Mutation" : "Action"
+    if (kind) assert.equal(type, kind)
+    const identity =
+      actor && actor !== "admin" ? { tokenIdentifier: actor, subject: actor, issuer: "demo" } : null
+    const ctx = {
+      db,
+      env,
+      runMutation: dispatch("Mutation", actor),
+      runQuery: dispatch("Query", actor),
+      runAction: dispatch("Action", actor),
+      scheduler: {
+        async runAfter() {
+          return "scheduled"
+        },
+      },
+      meta: {},
+      auth: {
+        getUserIdentity: async () => identity,
+        identity: identity
+          ? { mode: "user", actor }
+          : { mode: "anonymous", actor: actor === "admin" ? "admin" : undefined },
+      },
+    }
+    const run = async () =>
+      structuredClone(await fn["invoke" + type](() => ctx, structuredClone(args)))
+    return type === "Mutation" ? transaction(run) : run()
+  }
   let tail = Promise.resolve()
-  function call(actor: string | null, operation: string, args: Data = {}) {
-    const run = tail.then(async () => {
-      const [module, method] = operation.split(".")
-      assert.match(module, /^[a-zA-Z]+$/)
-      const modules: Record<string, () => Promise<Record<string, any>>> = {
-        admin: () => import("../arcubase/admin.js"),
-        storefront: () => import("../arcubase/storefront.js"),
-        service: () => import("../arcubase/service.js"),
-        payments: () => import("../arcubase/payments.js"),
-      }
-      assert(Object.hasOwn(modules, module))
-      const fn = (await modules[module]())[method]
-      assert.ok(fn?.isPublic, operation)
-      const identity =
-        actor && actor !== "admin"
-          ? { tokenIdentifier: actor, subject: actor, issuer: "demo" }
-          : null
-      const ctx = {
-        db,
-        scheduler: {
-          async runAfter() {
-            return "scheduled"
-          },
-        },
-        meta: {},
-        auth: {
-          getUserIdentity: async () => identity,
-          identity: identity
-            ? { mode: "user", actor }
-            : { mode: "anonymous", actor: actor === "admin" ? "admin" : undefined },
-        },
-      }
-      const before = structuredClone(store)
-      try {
-        const invoke = fn.isQuery ? fn.invokeQuery : fn.invokeMutation
-        return structuredClone(await invoke(() => ctx, structuredClone(args)))
-      } catch (error) {
-        store.clear()
-        for (const [key, items] of before) store.set(key, items)
-        throw error
-      }
-    })
+  function call(actor: Actor, operation: string, args: Data = {}) {
+    const run = tail.then(() => invoke(actor, operation, args, "public"))
     tail = run.then(
       () => {},
       () => {},
     )
     return run
   }
-  return { db, call, rows }
+  const callInternal = (operation: string, args: Data = {}) =>
+    invoke(null, operation, args, "internal")
+  return {
+    db,
+    call,
+    callInternal,
+    rows,
+    component,
+    failNext,
+    invokeComponent: dispatch("Mutation", null),
+  }
 }

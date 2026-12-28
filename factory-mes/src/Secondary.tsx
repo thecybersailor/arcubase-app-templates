@@ -1,3 +1,4 @@
+import { useI18n } from "./i18n";
 import { Button } from "./components/ui/button";
 import { Badge } from "./components/ui/badge";
 import { Label } from "./components/ui/label";
@@ -34,6 +35,8 @@ const snapshot = (
 const kinds = { first: "首检", patrol: "巡检", final: "终检" };
 const decisions = { rework: "返工", scrap: "报废", concession: "让步接收" };
 function Quality({ data: d, run, go, path }: Props) {
+  const { t: tr } = useI18n();
+
   const [open, set] = useState(false),
     [work, select] = useState(""),
     [op, choose] = useState(""),
@@ -52,7 +55,7 @@ function Quality({ data: d, run, go, path }: Props) {
   );
   const allowRework = op && !byId(d.workOrderOperations, op)?.isOutsource;
   const controls = (
-    <Find value={q} set={search} hint="搜索工单编号或检验备注" />
+    <Find value={q} set={search} hint={tr("搜索工单编号或检验备注")} />
   );
   const rework = (r: Doc<"inspections">) =>
     d.workOrders.find(
@@ -62,7 +65,7 @@ function Quality({ data: d, run, go, path }: Props) {
   return (
     <div className="stack">
       <PageHeader
-        title={defectsOnly ? "不良处理" : "质检记录"}
+        title={defectsOnly ? tr("不良处理") : tr("质检记录")}
         actions={
           has(d, "qc") && (
             <Button
@@ -76,17 +79,20 @@ function Quality({ data: d, run, go, path }: Props) {
               }}
             >
               <Plus />
-              新增质检
+              {tr("新增质检")}
             </Button>
           )
         }
       />
       <Stats
         pairs={[
-          ["检验批次", rows.length],
-          ["检验数量", sum(rows.map((r) => r.inspectedQty))],
-          ["不良数量", sum(rows.map((r) => r.defectQty))],
-          ["返工批次", rows.filter((r) => r.disposition === "rework").length],
+          [tr("检验批次"), rows.length],
+          [tr("检验数量"), sum(rows.map((r) => r.inspectedQty))],
+          [tr("不良数量"), sum(rows.map((r) => r.defectQty))],
+          [
+            tr("返工批次"),
+            rows.filter((r) => r.disposition === "rework").length,
+          ],
         ]}
       />
       <Panel>
@@ -100,9 +106,9 @@ function Quality({ data: d, run, go, path }: Props) {
               "工序",
               (r) =>
                 byId(d.workOrderOperations, r.operationId)?.processName ??
-                "整单",
+                tr("整单"),
             ],
-            ["检验类型", (r) => kinds[r.kind]],
+            ["检验类型", (r) => tr(kinds[r.kind])],
             ["检验数", (r) => r.inspectedQty],
             ["良品", (r) => r.goodQty],
             ["不良品", (r) => r.defectQty],
@@ -112,14 +118,14 @@ function Quality({ data: d, run, go, path }: Props) {
                 <Badge
                   className={"badge " + (r.result === "pass" ? "green" : "red")}
                 >
-                  {r.result === "pass" ? "合格" : "不合格"}
+                  {r.result === "pass" ? tr("合格") : tr("不合格")}
                 </Badge>
               ),
-              (r) => (r.result === "pass" ? "合格" : "不合格"),
+              (r) => (r.result === "pass" ? tr("合格") : tr("不合格")),
             ],
             [
               "处置方式",
-              (r) => (r.disposition ? decisions[r.disposition] : "—"),
+              (r) => (r.disposition ? tr(decisions[r.disposition]) : "—"),
             ],
             [
               "返工单",
@@ -139,14 +145,14 @@ function Quality({ data: d, run, go, path }: Props) {
               },
               (r) => rework(r)?.no ?? "",
             ],
-            ["质检员", (r) => person(d, r.inspectorMemberId)],
+            ["质检员", (r) => person(tr, d, r.inspectorMemberId)],
             ["检验时间", (r) => date(r.inspectedAt)],
             ["备注", (r) => r.remark],
           ]}
         />
       </Panel>
       {open && (
-        <Modal title="新增质检" close={() => set(false)}>
+        <Modal title={tr("新增质检")} close={() => set(false)}>
           <form
             className="stack"
             onSubmit={(e) => {
@@ -157,7 +163,7 @@ function Quality({ data: d, run, go, path }: Props) {
             }}
           >
             <Label>
-              生产工单
+              {tr("生产工单")}
               <SelectField
                 name="workOrderId"
                 required
@@ -167,7 +173,7 @@ function Quality({ data: d, run, go, path }: Props) {
                   choose("");
                 }}
               >
-                <Choice value="">选择工单</Choice>
+                <Choice value="">{tr("选择工单")}</Choice>
                 {workOrders.map((w) => (
                   <Choice key={w._id} value={w._id}>
                     {w.no} · {itemName(d, w.itemId)}
@@ -177,13 +183,13 @@ function Quality({ data: d, run, go, path }: Props) {
             </Label>
             <div className="fields">
               <Label>
-                检验工序
+                {tr("检验工序")}
                 <SelectField
                   name="operationId"
                   value={op}
                   onValueChange={(next) => choose(next)}
                 >
-                  <Choice value="">整单检验</Choice>
+                  <Choice value="">{tr("整单检验")}</Choice>
                   {ops(d, work)
                     .filter((o) => o.status !== "locked")
                     .map((o) => (
@@ -194,17 +200,17 @@ function Quality({ data: d, run, go, path }: Props) {
                 </SelectField>
               </Label>
               <Label>
-                检验类型
+                {tr("检验类型")}
                 <SelectField name="kind">
                   {Object.entries(kinds).map(([k, t]) => (
                     <Choice value={k} key={k}>
-                      {t}
+                      {tr(t)}
                     </Choice>
                   ))}
                 </SelectField>
               </Label>
               <Label>
-                良品数量
+                {tr("良品数量")}
                 <Input
                   name="goodQty"
                   required
@@ -213,7 +219,7 @@ function Quality({ data: d, run, go, path }: Props) {
                 />
               </Label>
               <Label>
-                不良数量
+                {tr("不良数量")}
                 <Input
                   name="defectQty"
                   required
@@ -226,34 +232,36 @@ function Quality({ data: d, run, go, path }: Props) {
             {+bad > 0 && (
               <>
                 <Label>
-                  不良处置
+                  {tr("不良处置")}
                   <SelectField name="disposition" required defaultValue="">
-                    <Choice value="">请选择处置方式</Choice>
+                    <Choice value="">{tr("请选择处置方式")}</Choice>
                     {Object.entries(decisions).map(([k, t]) => (
                       <Choice
                         key={k}
                         value={k}
                         disabled={k === "rework" && !allowRework}
                       >
-                        {t}
+                        {tr(t)}
                       </Choice>
                     ))}
                   </SelectField>
                 </Label>
                 <small className="muted">
-                  选择本厂工序可生成对应的加急返工单。返工完成后沿用原工单的库存记录。
+                  {tr(
+                    "选择本厂工序可生成对应的加急返工单。返工完成后沿用原工单的库存记录。",
+                  )}
                 </small>
               </>
             )}
             <Label>
-              检验备注
+              {tr("检验备注")}
               <Input
                 name="remark"
-                placeholder="记录不良原因、实测值或处理要求"
+                placeholder={tr("记录不良原因、实测值或处理要求")}
               />
             </Label>
             <Button variant="default" className="primary">
-              保存质检记录
+              {tr("保存质检记录")}
             </Button>
           </form>
         </Modal>
@@ -268,6 +276,8 @@ const waiting = (r: OutsourceOrder) =>
 const remaining = (r: OutsourceOrder) =>
   sub(add(r.planQty, r.lossQty), r.sentQty);
 function Outsource({ data: d, run }: Props) {
+  const { t: tr } = useI18n();
+
   const [action, set] = useState(""),
     [row, select] = useState<OutsourceOrder>(),
     [op, choose] = useState("");
@@ -289,11 +299,11 @@ function Outsource({ data: d, run }: Props) {
   const { baseQty, lines } = snapshot(w);
   const send = action === "send";
   const states = {
-    draft: "待发料",
-    sent: "已发料",
-    partial: "部分收货",
-    done: "已完成",
-    cancelled: "已取消",
+    draft: tr("待发料"),
+    sent: tr("已发料"),
+    partial: tr("部分收货"),
+    done: tr("已完成"),
+    cancelled: tr("已取消"),
   };
   const valid = (r: OutsourceOrder) =>
     writable &&
@@ -303,7 +313,7 @@ function Outsource({ data: d, run }: Props) {
   return (
     <div className="stack">
       <PageHeader
-        title="委外"
+        title={tr("委外")}
         actions={
           writable && (
             <Button
@@ -312,17 +322,17 @@ function Outsource({ data: d, run }: Props) {
               onClick={() => open("send")}
             >
               <Plus />
-              委外发料
+              {tr("委外发料")}
             </Button>
           )
         }
       />
       <Stats
         pairs={[
-          ["委外单", d.outsourceOrders.length],
-          ["委外在途", sum(d.outsourceOrders.map(waiting))],
-          ["累计收货", sum(d.outsourceOrders.map((r) => r.receivedQty))],
-          ["累计损耗", sum(d.outsourceOrders.map((r) => r.lossQty))],
+          [tr("委外单"), d.outsourceOrders.length],
+          [tr("委外在途"), sum(d.outsourceOrders.map(waiting))],
+          [tr("累计收货"), sum(d.outsourceOrders.map((r) => r.receivedQty))],
+          [tr("累计损耗"), sum(d.outsourceOrders.map((r) => r.lossQty))],
         ]}
       />
       <Panel>
@@ -357,7 +367,7 @@ function Outsource({ data: d, run }: Props) {
                         className="link"
                         onClick={() => open("send", r)}
                       >
-                        发料
+                        {tr("发料")}
                       </Button>
                     )}
                     {+waiting(r) > 0 && (
@@ -366,7 +376,7 @@ function Outsource({ data: d, run }: Props) {
                         className="link"
                         onClick={() => open("receive", r)}
                       >
-                        收货
+                        {tr("收货")}
                       </Button>
                     )}
                   </div>
@@ -378,7 +388,10 @@ function Outsource({ data: d, run }: Props) {
         />
       </Panel>
       {action && (
-        <Modal title={send ? "委外发料" : "委外收货"} close={() => set("")}>
+        <Modal
+          title={send ? tr("委外发料") : tr("委外收货")}
+          close={() => set("")}
+        >
           <form
             className="stack"
             onSubmit={(e) => {
@@ -399,13 +412,13 @@ function Outsource({ data: d, run }: Props) {
             ) : (
               <>
                 <Label>
-                  未建委外单的工序
+                  {tr("未建委外单的工序")}
                   <SelectField
                     required
                     value={op}
                     onValueChange={(next) => choose(next)}
                   >
-                    <Choice value="">选择执行中工单的委外工序</Choice>
+                    <Choice value="">{tr("选择执行中工单的委外工序")}</Choice>
                     {available.map((o) => (
                       <Choice value={o._id} key={o._id}>
                         {byId(d.workOrders, o.workOrderId)?.no} ·{" "}
@@ -416,11 +429,13 @@ function Outsource({ data: d, run }: Props) {
                 </Label>
                 {!available.length && (
                   <p className="muted">
-                    请先下发包含委外工序的工单。已生成委外单的工序可在列表中直接发料。
+                    {tr(
+                      "请先下发包含委外工序的工单。已生成委外单的工序可在列表中直接发料。",
+                    )}
                   </p>
                 )}
                 <Label>
-                  外协厂
+                  {tr("外协厂")}
                   <SelectField name="outsourcerId" required>
                     {d.partners
                       .filter((p) => p.kind === "outsourcer")
@@ -436,7 +451,8 @@ function Outsource({ data: d, run }: Props) {
             {w && current && (
               <div className="mrp-rules">
                 {w.no} · {itemName(d, w.itemId)} · {current.processName}
-                <br />每 {baseQty} 件产品用料　
+                <br />
+                {tr("每 {count} 件产品用料", { count: baseQty })}{" "}
                 {lines
                   .filter((l) =>
                     l.operationSeq === undefined
@@ -449,11 +465,11 @@ function Outsource({ data: d, run }: Props) {
                       " × " +
                       mul(l.qtyPer, add("1", l.scrapRate)),
                   )
-                  .join("、") || "无"}
+                  .join(tr("、")) || tr("无")}
               </div>
             )}
             <Label>
-              {send ? "本次发料对应的加工数量" : "收回良品数量"}
+              {send ? tr("本次发料对应的加工数量") : tr("收回良品数量")}
               <Input
                 key={op}
                 name="qty"
@@ -470,7 +486,7 @@ function Outsource({ data: d, run }: Props) {
             </Label>
             {!send && (
               <Label>
-                损耗数量
+                {tr("损耗数量")}
                 <Input
                   name="lossQty"
                   required
@@ -481,11 +497,13 @@ function Outsource({ data: d, run }: Props) {
             )}
             <p className="muted">
               {send
-                ? "按工单用料清单从物料默认仓转入外协仓。"
-                : "良品和损耗合计不能超过在途数量。收货后自动登记工序良品，损耗可补发。"}
+                ? tr("按工单用料清单从物料默认仓转入外协仓。")
+                : tr(
+                    "良品和损耗合计不能超过在途数量。收货后自动登记工序良品，损耗可补发。",
+                  )}
             </p>
             <Button variant="default" disabled={!current} className="primary">
-              {send ? "确认发料" : "确认收货"}
+              {send ? tr("确认发料") : tr("确认收货")}
             </Button>
           </form>
         </Modal>
@@ -495,6 +513,8 @@ function Outsource({ data: d, run }: Props) {
 }
 
 function InventoryPost({ data: d, go, run }: Props) {
+  const { t: tr } = useI18n();
+
   const [biz, set] = useState("pickOut"),
     [order, choose] = useState(""),
     [manualItem, select] = useState(""),
@@ -554,9 +574,9 @@ function InventoryPost({ data: d, go, run }: Props) {
       }),
   );
   if (!has(d, "warehouse"))
-    return <Panel>需要仓管权限才能办理库存过账。</Panel>;
+    return <Panel>{tr("需要仓管权限才能办理库存过账。")}</Panel>;
   return (
-    <PagePanel title="库存过账">
+    <PagePanel title={tr("库存过账")}>
       <form
         className="stack"
         onSubmit={(e) => {
@@ -596,13 +616,13 @@ function InventoryPost({ data: d, go, run }: Props) {
                 assign("");
               }}
             >
-              {labels[k]}
+              {tr(labels[k])}
             </Button>
           ))}
         </div>
         {material && (
           <Label>
-            执行中工单
+            {tr("执行中工单")}
             <SelectField
               required
               value={order}
@@ -612,7 +632,7 @@ function InventoryPost({ data: d, go, run }: Props) {
                 assign("");
               }}
             >
-              <Choice value="">选择工单</Choice>
+              <Choice value="">{tr("选择工单")}</Choice>
               {d.workOrders
                 .filter((w) => w.status === "running")
                 .map((w) => (
@@ -625,12 +645,12 @@ function InventoryPost({ data: d, go, run }: Props) {
         )}
         {material && work && !pick.length && (
           <p className="muted">
-            该工单没有手动领料项，自动扣料将在报工时完成。
+            {tr("该工单没有手动领料项，自动扣料将在报工时完成。")}
           </p>
         )}
         {sales && (
           <Label>
-            销售订单明细
+            {tr("销售订单明细")}
             <SelectField
               required
               value={salesLine?._id ?? ""}
@@ -640,13 +660,15 @@ function InventoryPost({ data: d, go, run }: Props) {
               }}
             >
               <Choice value="">
-                {outstanding.length ? "选择待交付明细" : "暂无待交付明细"}
+                {outstanding.length
+                  ? tr("选择待交付明细")
+                  : tr("暂无待交付明细")}
               </Choice>
               {outstanding.map((line) => (
                 <Choice key={line._id} value={line._id}>
-                  {byId(d.salesOrders, line.salesOrderId)?.no} · 第{" "}
-                  {line.position} 行 · {itemName(d, line.itemId)} · 待交付{" "}
-                  {sub(line.qty, line.deliveredQty)}
+                  {byId(d.salesOrders, line.salesOrderId)?.no} {tr("· 第")}{" "}
+                  {line.position} {tr("行 ·")} {itemName(d, line.itemId)}{" "}
+                  {tr("· 待交付")} {sub(line.qty, line.deliveredQty)}
                 </Choice>
               ))}
             </SelectField>
@@ -655,12 +677,12 @@ function InventoryPost({ data: d, go, run }: Props) {
         <div className="fields">
           {sales ? (
             <Label>
-              产品 / 物料
+              {tr("产品 / 物料")}
               <Input readOnly value={current ? itemName(d, item) : ""} />
             </Label>
           ) : (
             <Label>
-              产品 / 物料
+              {tr("产品 / 物料")}
               <SelectField
                 value={item}
                 required
@@ -669,7 +691,7 @@ function InventoryPost({ data: d, go, run }: Props) {
                   assign("");
                 }}
               >
-                <Choice value="">选择物料</Choice>
+                <Choice value="">{tr("选择物料")}</Choice>
                 {items.map((i) => (
                   <Choice key={i._id} value={i._id}>
                     {itemName(d, i._id)}
@@ -679,13 +701,13 @@ function InventoryPost({ data: d, go, run }: Props) {
             </Label>
           )}
           <Label>
-            仓库
+            {tr("仓库")}
             <SelectField
               value={wh ?? ""}
               required
               onValueChange={(next) => assign(next)}
             >
-              <Choice value="">选择仓库</Choice>
+              <Choice value="">{tr("选择仓库")}</Choice>
               {d.warehouses
                 .filter((w) => w.kind !== "outsource")
                 .map((w) => (
@@ -698,16 +720,16 @@ function InventoryPost({ data: d, go, run }: Props) {
         </div>
         {current && (
           <div className="mrp-rules">
-            可用库存 {available} {current.unit}
+            {tr("可用库存")} {available} {current.unit}
             {material && (
               <>
-                　·　工单定额 {quota}　·　已领净额 {issued}
+                {tr("·　工单定额")} {quota} {tr("·　已领净额")} {issued}
               </>
             )}
           </div>
         )}
         <Label>
-          本次{labels[biz]}数量
+          {tr("本次{action}数量", { action: tr(labels[biz]) })}
           <Input
             key={biz + item + order + salesLineId}
             required
@@ -729,7 +751,7 @@ function InventoryPost({ data: d, go, run }: Props) {
             className="primary"
             disabled={sales && !salesLine}
           >
-            确认过账
+            {tr("确认过账")}
           </Button>
           <Button
             variant="outline"
@@ -737,7 +759,7 @@ function InventoryPost({ data: d, go, run }: Props) {
             className="link"
             onClick={() => go("/inventory/ledger")}
           >
-            查看收发明细
+            {tr("查看收发明细")}
             <ArrowRight />
           </Button>
         </div>

@@ -2,6 +2,15 @@ import { choose, toggle, confirmRelease } from "./controls.mjs";
 import { browser, button, row, login, open } from "./browser.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+async function switchLanguage(page, current, next) {
+  await page.locator("button.ws-user:visible").click();
+  const option = (name) =>
+    page.getByRole("menuitemradio", { name, exact: true });
+  assert.equal(await option(current).getAttribute("aria-checked"), "true");
+  assert.equal(await option(next).getAttribute("aria-checked"), "false");
+  await option(next).click();
+}
+
 async function balances(p) {
   await open(p, "/inventory/balance");
   return Promise.all(
@@ -12,6 +21,11 @@ async function balances(p) {
 }
 try {
   const p = await login("admin");
+  await p
+    .locator(".ws-account")
+    .getByRole("button", { name: "消息中心" })
+    .waitFor();
+  assert.equal(await p.locator("header .inbox-button").count(), 0);
   const before = await balances(p);
   await open(p, "/sales/orders");
   await button(p, "新建销售订单").click();
@@ -65,6 +79,14 @@ try {
     await open(w, "/m/scan");
     const scanner = w.getByLabel("工单号或工序码");
     await scanner.fill(no + "-" + seq);
+    if (seq === 1) {
+      await w.locator(".bottom-nav .inbox-button").waitFor();
+      await switchLanguage(w, "简体中文", "English");
+      const code = w.getByLabel("Work order or operation code");
+      assert.equal(await code.inputValue(), no + "-" + seq);
+      await switchLanguage(w, "English", "简体中文");
+      assert.equal(await scanner.inputValue(), no + "-" + seq);
+    }
     await scanner.press("Enter");
     await button(w, "进入报工").click();
     await button(w, "开始作业").click();

@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n.js";
 import { Input } from "./ui/input.js";
 import { NativeSelect } from "./ui/native-select.js";
 import React, { useState } from "react";
@@ -16,13 +17,14 @@ import { api } from "../../arcubase/_generated/api.js";
 import type { Id } from "../../arcubase/_generated/dataModel.js";
 import {
   ACTIVITY_TYPE_LABELS,
+  formatDate,
   STATUS_META,
   errorMessage,
   formatDateTime,
   formatMoney,
 } from "../lib/format.js";
 import type { ActiveSession } from "./AuthGate.js";
-import { Badge, Button, Sheet } from "./ui.js";
+import { type ToastText, Badge, Button, Sheet } from "./ui.js";
 
 export function LeadDrawer({
   leadId,
@@ -37,7 +39,7 @@ export function LeadDrawer({
   leadId: Id<"leads"> | null;
   session: ActiveSession;
   onClose: () => void;
-  onNotify: (type: "success" | "error", text: string) => void;
+  onNotify: (type: "success" | "error", text: ToastText) => void;
   onOpenConvert: (leadId: Id<"leads">) => void;
   onOpenLost: (leadId: Id<"leads">) => void;
   onOpenTransfer: (target: {
@@ -49,6 +51,7 @@ export function LeadDrawer({
   }) => void;
   onOpenCustomer: (customerId: Id<"customers">) => void;
 }) {
+  const { t, locale } = useI18n();
   const detail = useQuery(api.leads.get, leadId ? { leadId } : "skip");
   const ownerMemberId = detail?.ownerMemberId;
   const settings = useQuery(api.settings.get, leadId ? {} : "skip");
@@ -77,25 +80,31 @@ export function LeadDrawer({
     <Sheet
       open={Boolean(leadId)}
       onClose={onClose}
-      title={detail?.name ?? "加载中…"}
+      title={detail?.name ?? t("加载中…")}
       subtitle={
         detail
-          ? `${detail.type === "lead" ? "线索" : "商机"} · 负责人：${detail.ownerName ?? "公海"}${detail.ownerStatus === "departed" ? "（已离职）" : ""}`
+          ? t("{type} · 负责人：{owner}{status}", {
+              type: detail.type === "lead" ? t("线索") : t("商机"),
+              owner: detail.ownerName ?? t("公海"),
+              status: detail.ownerStatus === "departed" ? t("（已离职）") : "",
+            })
           : undefined
       }
     >
       {!detail ? (
-        <p className="text-sm text-stone-500">正在加载详情…</p>
+        <p className="text-sm text-stone-500">{t("正在加载详情…")}</p>
       ) : (
         <div className="space-y-6">
           {/* Status & Action Bar */}
           <div className="flex flex-wrap items-center gap-2">
             <Badge className={STATUS_META[detail.status]?.cls}>
-              {STATUS_META[detail.status]?.label}
+              {t(STATUS_META[detail.status]?.label ?? detail.status)}
             </Badge>
             {detail.stageName && <Badge>{detail.stageName}</Badge>}
             {detail.pendingTransferProcessId && (
-              <Badge className="bg-amber-50 text-amber-700 border-amber-200">转移审批中</Badge>
+              <Badge className="bg-amber-50 text-amber-700 border-amber-200">
+                {t("转移审批中")}
+              </Badge>
             )}
             {detail.tags.map((t) => (
               <Badge key={t} className="bg-violet-50 text-violet-700 border-violet-200">
@@ -107,7 +116,7 @@ export function LeadDrawer({
           <div className="flex flex-wrap gap-2">
             {detail.type === "lead" && detail.status === "open" && canConvert && (
               <Button size="sm" onClick={() => onOpenConvert(detail._id)}>
-                转为商机
+                {t("转为商机")}
               </Button>
             )}
             {detail.type === "opportunity" && detail.status === "open" && canWrite && (
@@ -123,13 +132,13 @@ export function LeadDrawer({
                 }}
               >
                 <Trophy className="h-3.5 w-3.5" />
-                标记赢单
+                {t("标记赢单")}
               </Button>
             )}
             {detail.status !== "lost" && canWrite && (
               <Button variant="outline" size="sm" onClick={() => onOpenLost(detail._id)}>
                 <XCircle className="h-3.5 w-3.5" />
-                标记丢单
+                {t("标记丢单")}
               </Button>
             )}
             {detail.status !== "open" && canWrite && (
@@ -146,7 +155,7 @@ export function LeadDrawer({
                 }}
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                恢复进行中
+                {t("恢复进行中")}
               </Button>
             )}
             {ownerMemberId && !detail.pendingTransferProcessId && canDirectTransfer && (
@@ -164,7 +173,7 @@ export function LeadDrawer({
                 }
               >
                 <ArrowRightLeft className="h-3.5 w-3.5" />
-                直接转移
+                {t("直接转移")}
               </Button>
             )}
             {ownerMemberId &&
@@ -185,7 +194,7 @@ export function LeadDrawer({
                   }
                 >
                   <ArrowRightLeft className="h-3.5 w-3.5" />
-                  发起转移审批
+                  {t("发起转移审批")}
                 </Button>
               )}
             {canDelete && (
@@ -204,7 +213,7 @@ export function LeadDrawer({
                 }}
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                删除
+                {t("删除")}
               </Button>
             )}
           </div>
@@ -216,7 +225,7 @@ export function LeadDrawer({
             settings &&
             detail.stageId && (
               <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5">
-                <p className="mb-2 text-xs font-medium text-stone-600">推进商机阶段</p>
+                <p className="mb-2 text-xs font-medium text-stone-600">{t("推进商机阶段")}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {settings.stages
                     .filter((s) => s.active)
@@ -232,7 +241,9 @@ export function LeadDrawer({
                               expectedStageId: detail.stageId,
                               toStageId: s._id,
                             });
-                            onNotify("success", `已更新至阶段「${s.name}」`);
+                            onNotify("success", (t) =>
+                              t("已更新至阶段「{stage}」", { stage: s.name }),
+                            );
                           } catch (err) {
                             onNotify("error", errorMessage(err));
                           }
@@ -253,17 +264,17 @@ export function LeadDrawer({
           {/* Key Info Grid */}
           <div className="grid grid-cols-2 gap-3 rounded-xl border border-stone-200 p-4 text-xs">
             <div>
-              <span className="text-stone-400">预计金额</span>
+              <span className="text-stone-400">{t("预计金额")}</span>
               <p className="mt-0.5 text-sm font-semibold text-stone-900">
-                {formatMoney(detail.expectedAmount)}
+                {formatMoney(locale, detail.expectedAmount)}
               </p>
             </div>
             <div>
-              <span className="text-stone-400">成交概率</span>
+              <span className="text-stone-400">{t("成交概率")}</span>
               <p className="mt-0.5 text-sm font-semibold text-stone-900">{detail.probability}%</p>
             </div>
             <div>
-              <span className="text-stone-400">关联客户</span>
+              <span className="text-stone-400">{t("关联客户")}</span>
               <p className="mt-0.5 text-stone-800">
                 {detail.customer ? (
                   <button
@@ -279,22 +290,25 @@ export function LeadDrawer({
               </p>
             </div>
             <div>
-              <span className="text-stone-400">预计成交日</span>
-              <p className="mt-0.5 text-stone-800">{detail.expectedCloseDate || "-"}</p>
+              <span className="text-stone-400">{t("预计成交日")}</span>
+              <p className="mt-0.5 text-stone-800">
+                {formatDate(locale, detail.expectedCloseDate)}
+              </p>
             </div>
             <div>
-              <span className="text-stone-400">联系人</span>
+              <span className="text-stone-400">{t("联系人")}</span>
               <p className="mt-0.5 text-stone-800">
                 {detail.contactName || "-"} {detail.contactPhone ? `· ${detail.contactPhone}` : ""}
               </p>
             </div>
             <div>
-              <span className="text-stone-400">来源</span>
+              <span className="text-stone-400">{t("来源")}</span>
               <p className="mt-0.5 text-stone-800">{detail.source || "-"}</p>
             </div>
             {detail.lostReasonName && (
               <div className="col-span-2 rounded-lg bg-rose-50 px-3 py-2 text-rose-700">
-                丢单原因：{detail.lostReasonName}
+                {t("丢单原因：")}
+                {detail.lostReasonName}
                 {detail.lostFeedback ? ` — ${detail.lostFeedback}` : ""}
               </div>
             )}
@@ -303,10 +317,10 @@ export function LeadDrawer({
           {/* Activities */}
           <div>
             <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-stone-900">跟进活动</h3>
+              <h3 className="text-sm font-semibold text-stone-900">{t("跟进活动")}</h3>
               <Button variant="outline" size="sm" onClick={() => setShowActForm((v) => !v)}>
                 <CalendarPlus className="h-3.5 w-3.5" />
-                安排跟进
+                {t("安排跟进")}
               </Button>
             </div>
 
@@ -337,10 +351,10 @@ export function LeadDrawer({
                     value={actType}
                     onChange={(e) => setActType(e.target.value as typeof actType)}
                   >
-                    <option value="call">电话</option>
-                    <option value="meeting">会议</option>
-                    <option value="email">邮件</option>
-                    <option value="todo">待办</option>
+                    <option value="call">{t("电话")}</option>
+                    <option value="meeting">{t("会议")}</option>
+                    <option value="email">{t("邮件")}</option>
+                    <option value="todo">{t("待办")}</option>
                   </NativeSelect>
                   <Input
                     type="date"
@@ -350,7 +364,7 @@ export function LeadDrawer({
                   />
                 </div>
                 <Input
-                  placeholder="输入跟进内容摘要…"
+                  placeholder={t("输入跟进内容摘要…")}
                   value={actSummary}
                   onChange={(e) => setActSummary(e.target.value)}
                   required
@@ -362,10 +376,10 @@ export function LeadDrawer({
                     size="sm"
                     onClick={() => setShowActForm(false)}
                   >
-                    取消
+                    {t("取消")}
                   </Button>
                   <Button type="submit" size="sm">
-                    保存
+                    {t("保存")}
                   </Button>
                 </div>
               </form>
@@ -373,7 +387,7 @@ export function LeadDrawer({
 
             <div className="space-y-2">
               {detail.activities.length === 0 ? (
-                <p className="text-xs text-stone-400">暂无跟进活动</p>
+                <p className="text-xs text-stone-400">{t("暂无跟进活动")}</p>
               ) : (
                 detail.activities.map((a) => (
                   <div
@@ -382,15 +396,18 @@ export function LeadDrawer({
                   >
                     <div>
                       <span className="font-medium text-stone-800">
-                        [{ACTIVITY_TYPE_LABELS[a.type] ?? a.type}] {a.summary}
+                        [{t(ACTIVITY_TYPE_LABELS[a.type] ?? a.type)}] {a.summary}
                       </span>
                       <p className="text-stone-400">
-                        截止 {a.dueDate} · 执行人 {a.assigneeName}
+                        {t("截止 {date} · 执行人 {assignee}", {
+                          date: formatDate(locale, a.dueDate),
+                          assignee: a.assigneeName,
+                        })}
                       </p>
                     </div>
                     {a.doneAt ? (
                       <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200">
-                        已完成
+                        {t("已完成")}
                       </Badge>
                     ) : (
                       <Button
@@ -406,7 +423,7 @@ export function LeadDrawer({
                         }}
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
-                        完成
+                        {t("完成")}
                       </Button>
                     )}
                   </div>
@@ -417,7 +434,7 @@ export function LeadDrawer({
 
           {/* Notes Timeline */}
           <div>
-            <h3 className="mb-2 text-sm font-semibold text-stone-900">跟进时间线</h3>
+            <h3 className="mb-2 text-sm font-semibold text-stone-900">{t("跟进时间线")}</h3>
             <form
               className="mb-3 flex gap-2"
               onSubmit={async (e) => {
@@ -438,13 +455,13 @@ export function LeadDrawer({
             >
               <Input
                 className="flex-1"
-                placeholder="记录沟通要点、客户反馈…"
+                placeholder={t("记录沟通要点、客户反馈…")}
                 value={noteText}
                 onChange={(e) => setNoteText(e.target.value)}
               />
               <Button type="submit" size="sm">
                 <Send className="h-3.5 w-3.5" />
-                发布
+                {t("发布")}
               </Button>
             </form>
 
@@ -460,7 +477,7 @@ export function LeadDrawer({
                 >
                   <div className="flex items-center justify-between text-[11px] text-stone-400">
                     <span className="font-medium text-stone-600">{n.authorNameSnapshot}</span>
-                    <span>{formatDateTime(n.createdAt)}</span>
+                    <span>{formatDateTime(locale, n.createdAt)}</span>
                   </div>
                   <p className="mt-1 whitespace-pre-wrap">{n.body}</p>
                 </div>

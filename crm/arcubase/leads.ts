@@ -82,7 +82,9 @@ export const list = query({
 
     results.sort((a, b) => b.updatedAt - a.updatedAt);
     if (!results.length) return [];
-    const tags = await ctx.runQuery(components.leadTags.api.getMany, {
+    const tags = await ctx.runQuery(components.tags.api.getMany, {
+      system: "leads",
+      order: "assigned",
       targetIds: results.map((row) => row._id),
     });
     return results.map((row, index) => ({ ...row, tags: tags[index] }))
@@ -105,7 +107,7 @@ export const get = query({
     }
 
     const [tags, activities, notes, memberMap, stages, lostReasons] = await Promise.all([
-      ctx.runQuery(components.leadTags.api.get, { targetId: row._id }),
+      ctx.runQuery(components.tags.api.get, { system: "leads", targetId: row._id, order: "assigned" }),
       ctx.db
         .query("activities")
         .withIndex("by_target", (q) => q.eq("targetType", "lead").eq("targetId", row._id))
@@ -235,7 +237,7 @@ export const create = mutation({
     });
 
     if (args.tags && args.tags.length > 0) {
-      await ctx.runMutation(components.leadTags.api.set, { targetId: leadId, tags: args.tags });
+      await ctx.runMutation(components.tags.api.set, { system: "leads", targetId: leadId, tags: args.tags });
     }
 
     await appendNote(ctx, {
@@ -309,7 +311,7 @@ export const update = mutation({
 
     await ctx.db.patch("leads", args.leadId, patch);
     if (args.tags !== undefined) {
-      await ctx.runMutation(components.leadTags.api.set, { targetId: args.leadId, tags: args.tags });
+      await ctx.runMutation(components.tags.api.set, { system: "leads", targetId: args.leadId, tags: args.tags });
     }
 
     return { leadId: args.leadId };
@@ -614,7 +616,7 @@ export const remove = mutation({
       throw businessError("该记录存在审批中的转移申请，禁止删除");
     }
 
-    await ctx.runMutation(components.leadTags.api.set, { targetId: args.leadId, tags: [] });
+    await ctx.runMutation(components.tags.api.set, { system: "leads", targetId: args.leadId, tags: [] });
     const [activities, notes] = await Promise.all([
       ctx.db
         .query("activities")

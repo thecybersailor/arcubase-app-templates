@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n.js";
 import { useMutation } from "arcubase/react";
 import {
   Activity,
@@ -21,7 +22,7 @@ import {
   Records,
   flow,
   productName,
-  status,
+  Status,
 } from "../components/Records.js";
 import { PickingSheet } from "../components/PickingSheet.js";
 
@@ -44,6 +45,7 @@ function OpIcon({ kind }: { kind: (typeof kinds)[number] }) {
   );
 }
 export function Operations() {
+  const { t } = useI18n();
   const {
     can,
     creating,
@@ -59,7 +61,7 @@ export function Operations() {
   const stats = (
     <>
       <p className="text-xs text-muted-foreground">
-        全仓作业统计 · 筛选仅影响下方列表
+        {t("全仓作业统计 · 筛选仅影响下方列表")}
       </p>
       <MetricTray>
         {metrics.map(([name, value, key, Icon], i) => (
@@ -71,7 +73,7 @@ export function Operations() {
             onClick={() => set({ filter: value })}
           >
             <span>
-              <span>{name}</span>
+              <span>{t(name)}</span>
               <b>{state.data?.stats[key] ?? "—"}</b>
             </span>
             <span className="tile">
@@ -97,16 +99,16 @@ export function Operations() {
           "来源单据",
           "状态",
         ]}
-        placeholder="搜索作业单号、来源单据或商品"
-        make={can("operations.execute") ? "新建内部调拨" : undefined}
-        all="全部状态"
+        placeholder={t("搜索作业单号、来源单据或商品")}
+        make={can("operations.execute") ? t("新建内部调拨") : undefined}
+        all={t("全部状态")}
         options={["等待", "就绪", "已完成"]}
         more={
           <Pick
-            label="作业类型"
+            label={t("作业类型")}
             v={kind}
             set={(kind) => set({ kind })}
-            list={[{ value: "", label: "全部类型" }, ...kinds, "欠单"]}
+            list={[{ value: "", label: t("全部类型") }, ...kinds, "欠单"]}
           />
         }
         rowKey={(r) => r.pickingId}
@@ -116,19 +118,23 @@ export function Operations() {
             r.no,
             <span className="flex gap-2 items-center">
               <OpIcon kind={r.kind} />
-              {r.kind}
-              {r.relation === "欠单" && <Badge variant="outline">欠单</Badge>}
+              {t(r.kind)}
+              {r.relation === "欠单" && (
+                <Badge variant="outline">{t("欠单")}</Badge>
+              )}
             </span>,
             flow(r.from, r.to),
             productName(line) +
-              (r.lineCount > 1 ? " 等 " + r.lineCount + " 项" : ""),
+              (r.lineCount > 1
+                ? t(" 等 {count} 项", { count: r.lineCount })
+                : ""),
             r.lineCount === 1
               ? (r.status === "已完成" ? line.actual : line.demand) +
                 " " +
                 line.unit
-              : r.lineCount + " 行",
+              : t("{count} 行", { count: r.lineCount }),
             r.sourceNo || "—",
-            status(r.status),
+            <Status s={r.status} />,
           ];
         }}
       />

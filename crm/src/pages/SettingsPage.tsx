@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n.js";
 import { PageHeader, Panel } from "../components/workspace-layout.js";
 import { Input } from "../components/ui/input.js";
 import { NativeSelect } from "../components/ui/native-select.js";
@@ -5,16 +6,17 @@ import React, { useState } from "react";
 import { useMutation, useQuery } from "arcubase/react";
 import { api } from "../../arcubase/_generated/api.js";
 import type { ActiveSession } from "../components/AuthGate.js";
-import { Badge, Button, DeniedState } from "../components/ui.js";
-import { errorMessage, formatDateTime } from "../lib/format.js";
+import { type ToastText, Badge, Button, DeniedState } from "../components/ui.js";
+import { errorMessage, formatDateTime, roleLabel } from "../lib/format.js";
 
 export function SettingsPage({
   session,
   onNotify,
 }: {
   session: ActiveSession;
-  onNotify: (type: "success" | "error", text: string) => void;
+  onNotify: (type: "success" | "error", text: ToastText) => void;
 }) {
+  const { t, locale } = useI18n();
   const canConfig = Boolean(session.permissions["crm.config.manage"]?.allowed);
   const canOrg = Boolean(session.permissions["crm.org.read"]?.allowed);
   const canRole = Boolean(session.permissions["crm.role.manage"]?.allowed);
@@ -39,17 +41,17 @@ export function SettingsPage({
   return (
     <>
       <PageHeader
-        title="系统设置与组织权限"
-        description="按权限查看销售阶段和组织架构，管理丢单原因、线索开关和 CRM 角色分配"
+        title={t("系统设置与组织权限")}
+        description={t("按权限查看销售阶段和组织架构，管理丢单原因、线索开关和 CRM 角色分配")}
       />
 
       {canConfig && settings && (
         <Panel className="space-y-4 p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-stone-900">线索功能开关</h2>
+              <h2 className="text-sm font-semibold text-stone-900">{t("线索功能开关")}</h2>
               <p className="text-xs text-stone-500">
-                关闭后将隐藏线索入口并禁止新建线索，直接从商机开始跟进
+                {t("关闭后将隐藏线索入口并禁止新建线索，直接从商机开始跟进")}
               </p>
             </div>
             <Button
@@ -64,23 +66,25 @@ export function SettingsPage({
                 }
               }}
             >
-              {settings.useLeads ? "已开启（点击关闭）" : "已关闭（点击开启）"}
+              {settings.useLeads ? t("已开启（点击关闭）") : t("已关闭（点击开启）")}
             </Button>
           </div>
 
           <div className="border-t border-stone-100 pt-4">
-            <h3 className="mb-2 text-xs font-semibold text-stone-700">销售阶段与默认赢单概率（只读）</h3>
+            <h3 className="mb-2 text-xs font-semibold text-stone-700">
+              {t("销售阶段与默认赢单概率（只读）")}
+            </h3>
             <div className="flex flex-wrap gap-2">
               {settings.stages.map((s) => (
                 <Badge key={s._id}>
-                  {s.name} ({s.defaultProbability}%){s.isWon ? " · 赢单" : ""}
+                  {s.name} ({s.defaultProbability}%){s.isWon ? t(" · 赢单") : ""}
                 </Badge>
               ))}
             </div>
           </div>
 
           <div className="border-t border-stone-100 pt-4">
-            <h3 className="mb-2 text-xs font-semibold text-stone-700">丢单原因</h3>
+            <h3 className="mb-2 text-xs font-semibold text-stone-700">{t("丢单原因")}</h3>
             <div className="mb-3 flex flex-wrap gap-2">
               {settings.lostReasons.map((r) => (
                 <button
@@ -89,7 +93,11 @@ export function SettingsPage({
                   onClick={async () => {
                     try {
                       await toggleLostReason({ lostReasonId: r._id, active: !r.active });
-                      onNotify("success", `已${r.active ? "停用" : "启用"}「${r.name}」`);
+                      onNotify("success", (t) =>
+                        r.active
+                          ? t("已停用「{name}」", { name: r.name })
+                          : t("已启用「{name}」", { name: r.name }),
+                      );
                     } catch (err) {
                       onNotify("error", errorMessage(err));
                     }
@@ -120,12 +128,12 @@ export function SettingsPage({
             >
               <Input
                 className="flex-1"
-                placeholder="新增丢单原因…"
+                placeholder={t("新增丢单原因…")}
                 value={newReason}
                 onChange={(e) => setNewReason(e.target.value)}
               />
               <Button type="submit" variant="outline" size="sm">
-                添加
+                {t("添加")}
               </Button>
             </form>
           </div>
@@ -134,10 +142,10 @@ export function SettingsPage({
 
       {canOrg && orgTree && (
         <Panel className="p-5">
-          <h2 className="mb-3 text-sm font-semibold text-stone-900">组织架构（只读视图）</h2>
+          <h2 className="mb-3 text-sm font-semibold text-stone-900">{t("组织架构（只读视图）")}</h2>
           <div className="grid gap-4 md:grid-cols-2">
             <div>
-              <h3 className="mb-2 text-xs font-medium text-stone-500">部门列表</h3>
+              <h3 className="mb-2 text-xs font-medium text-stone-500">{t("部门列表")}</h3>
               <div className="space-y-1.5 text-xs">
                 {orgTree.departments.map((d) => (
                   <div
@@ -145,13 +153,16 @@ export function SettingsPage({
                     className="flex justify-between rounded-lg bg-stone-50 px-3 py-2"
                   >
                     <span className="font-medium text-stone-800">{d.name}</span>
-                    <span className="text-stone-500">负责人：{d.leaderName ?? "-"}</span>
+                    <span className="text-stone-500">
+                      {t("负责人：")}
+                      {d.leaderName ?? "-"}
+                    </span>
                   </div>
                 ))}
               </div>
             </div>
             <div>
-              <h3 className="mb-2 text-xs font-medium text-stone-500">成员列表</h3>
+              <h3 className="mb-2 text-xs font-medium text-stone-500">{t("成员列表")}</h3>
               <div className="space-y-1.5 text-xs">
                 {orgTree.members.map((m) => (
                   <div
@@ -159,9 +170,12 @@ export function SettingsPage({
                     className="flex justify-between rounded-lg bg-stone-50 px-3 py-2"
                   >
                     <span className="font-medium text-stone-800">
-                      {m.name} {m.status === "departed" ? "（已离职）" : ""}
+                      {m.name} {m.status === "departed" ? t("（已离职）") : ""}
                     </span>
-                    <span className="text-stone-500">主管：{m.managerName ?? "-"}</span>
+                    <span className="text-stone-500">
+                      {t("主管：")}
+                      {m.managerName ?? "-"}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -172,7 +186,7 @@ export function SettingsPage({
 
       {canRole && roles && orgTree && (
         <Panel className="space-y-4 p-5">
-          <h2 className="text-sm font-semibold text-stone-900">角色分配</h2>
+          <h2 className="text-sm font-semibold text-stone-900">{t("角色分配")}</h2>
           <form
             className="flex flex-wrap gap-2"
             onSubmit={async (e) => {
@@ -195,7 +209,7 @@ export function SettingsPage({
               onChange={(e) => setSelectedMemberId(e.target.value)}
               required
             >
-              <option value="">选择在职成员…</option>
+              <option value="">{t("选择在职成员…")}</option>
               {orgTree.members
                 .filter((m) => m.status === "active")
                 .map((m) => (
@@ -210,15 +224,15 @@ export function SettingsPage({
               onChange={(e) => setSelectedRoleId(e.target.value)}
               required
             >
-              <option value="">选择角色…</option>
+              <option value="">{t("选择角色…")}</option>
               {roles.map((r) => (
                 <option key={r._id} value={r._id}>
-                  {r.name} ({r.key})
+                  {roleLabel(r, t)} ({r.key})
                 </option>
               ))}
             </NativeSelect>
             <Button type="submit" size="sm">
-              授予角色
+              {t("授予角色")}
             </Button>
           </form>
 
@@ -230,9 +244,11 @@ export function SettingsPage({
               >
                 <div className="mb-2 flex items-center justify-between">
                   <span className="font-semibold text-stone-900">
-                    {r.name} <span className="font-mono text-stone-400">({r.key})</span>
+                    {roleLabel(r, t)} <span className="font-mono text-stone-400">({r.key})</span>
                   </span>
-                  <span className="text-stone-500">{r.permissions.length} 项权限</span>
+                  <span className="text-stone-500">
+                    {t("{count} 项权限", { count: r.permissions.length })}
+                  </span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {r.members.map((m) => (
@@ -244,14 +260,19 @@ export function SettingsPage({
                       <button
                         type="button"
                         className="text-stone-400 hover:text-rose-600 cursor-pointer"
-                        title="撤销角色"
+                        title={t("撤销角色")}
                         onClick={async () => {
                           try {
                             await revokeRole({
                               memberId: m.memberId,
                               roleId: r._id,
                             });
-                            onNotify("success", `已撤销 ${m.name} 的「${r.name}」角色`);
+                            onNotify("success", (t) =>
+                              t("已撤销 {name} 的「{role}」角色", {
+                                name: m.name,
+                                role: roleLabel(r, t),
+                              }),
+                            );
                           } catch (err) {
                             onNotify("error", errorMessage(err));
                           }
@@ -270,7 +291,7 @@ export function SettingsPage({
 
       {canRole && auditLogs && (
         <Panel className="p-5">
-          <h2 className="mb-3 text-sm font-semibold text-stone-900">审计日志</h2>
+          <h2 className="mb-3 text-sm font-semibold text-stone-900">{t("审计日志")}</h2>
           <div className="space-y-1.5 text-xs">
             {auditLogs.slice(0, 20).map((log) => (
               <div
@@ -282,7 +303,7 @@ export function SettingsPage({
                   <span className="font-mono text-ring">{log.action}</span> ·{" "}
                   {log.afterSummary || log.beforeSummary || log.targetId}
                 </span>
-                <span className="text-stone-400">{formatDateTime(log.createdAt)}</span>
+                <span className="text-stone-400">{formatDateTime(locale, log.createdAt)}</span>
               </div>
             ))}
           </div>

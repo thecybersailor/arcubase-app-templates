@@ -8,7 +8,7 @@
 
 ## 数据模型与访问路径
 
-依据[项目后端原则](../principles/arcubase.md)、[Arcubase 0.1.28 发布包](https://registry.npmjs.org/arcubase/-/arcubase-0.1.28.tgz)内的 `docs/schema.md`、`database.md`、`functions.md`。根表由 `arcubase/schema.ts` 定义，五个后端组件各自维护私有表。组织与权限分别来自 [@arcubase-packages/organization](../../../../components/organization/README.md) 和 [@arcubase-packages/permissions](../../../../components/permissions/README.md)，流程、请求回执和审计分别由 @arcubase-packages/workflow、@arcubase-packages/idempotency、@arcubase-packages/auditlog 维护。每个部署仅一家公司，根表与本部署的组织实例共同限定归属，无客户端公司参数。所有引用必须在本应用对应表或指定实例中找到，逐层校验上下级、方向及类型，不允许跨环境拼接标识。
+依据[项目后端原则](../principles/arcubase.md)、[Arcubase 0.1.28 发布包](https://registry.npmjs.org/arcubase/-/arcubase-0.1.28.tgz)内的 `docs/schema.md`、`database.md`、`functions.md`。根表由 `arcubase/schema.ts` 定义，五个后端组件各自维护私有表。组织与权限分别来自 [@arcubase-packages/organization](https://www.npmjs.com/package/@arcubase-packages/organization) 和 [@arcubase-packages/permissions](https://www.npmjs.com/package/@arcubase-packages/permissions)，流程、请求回执和审计分别由 @arcubase-packages/workflow、@arcubase-packages/idempotency、@arcubase-packages/auditlog 维护。每个部署仅一家公司，根表与本部署的组织实例共同限定归属，无客户端公司参数。所有引用必须在本应用对应表或指定实例中找到，逐层校验上下级、方向及类型，不允许跨环境拼接标识。
 
 **读表约定。** 每行自带服务端 `_id` 和 `_creationTime`。大写代号指向表第一列，表内引用按 `v.id("表名")` 校验。S 为字符串，B 为布尔，N 为非负安全整数（版本、序号或服务端毫秒时间），D 为规范十进制字符串，枚举仅取列明值，尾缀 ? 表示可缺省，其余必填。组织成员、工作流实例跨组件存字符串并用相应生成引用回查。所有 `version` 初始为 1，持久化内容改变时递增。索引括号内为声明顺序，★ 表示业务唯一键。普通索引与 `.unique()` 不提供唯一约束，所有写入口在同一 mutation 中先按完整键查重，再插入或复用，重复数据报错，竞争时重读。查询按索引等值前缀缩小范围，同序按创建时间和记录标识稳定排序。
 
@@ -112,15 +112,15 @@ W8 的 lines 每项为 moveId:M、details 数组（trackingCode?:S、qty:D），
 
 ## 工作流、幂等和审计
 
-**采购审批。** 按 [workflow 说明](../../../../components/workflow/README.md)和 `src/store.ts`、`src/engine.ts`。W3 只在需要送审且没有流程 ID 时，通过根应用 `registerHandlers` 定义的单一 `step.approve` 节点调用 `start`，仅开放 approve。owner 为发起成员，data 仅含原单标识，金额与阈值从原单读取。用本公司固定采购经理岗位键作为共享待办的 assignee，根应用用 `getRoleByKey`、有效岗位及权限校验映射，禁止浏览器指定该键。W4 重验当前经理身份后以该岗位键在 `components.purchaseWorkflow.api.inbox` 找到该 processId 的 pending 任务，核 `api.get` 的原单和节点，再以同一岗位键为流程 actor、真实成员为 approvedBy 和审计操作者，调用 `approve`。仅 completed 才使采购生效。岗位交接不把审批权留给已撤权成员。W3、W4 各一次提交，流程变更和当次单据写入共用根事务。失败抛出则全部回滚，保留旧流程定义和处理器以处理存量单，不引入驳回、转交或定时审批。
+**采购审批。** 按 [workflow 说明](https://www.npmjs.com/package/@arcubase-packages/workflow)和 `src/store.ts`、`src/engine.ts`。W3 只在需要送审且没有流程 ID 时，通过根应用 `registerHandlers` 定义的单一 `step.approve` 节点调用 `start`，仅开放 approve。owner 为发起成员，data 仅含原单标识，金额与阈值从原单读取。用本公司固定采购经理岗位键作为共享待办的 assignee，根应用用 `getRoleByKey`、有效岗位及权限校验映射，禁止浏览器指定该键。W4 重验当前经理身份后以该岗位键在 `components.purchaseWorkflow.api.inbox` 找到该 processId 的 pending 任务，核 `api.get` 的原单和节点，再以同一岗位键为流程 actor、真实成员为 approvedBy 和审计操作者，调用 `approve`。仅 completed 才使采购生效。岗位交接不把审批权留给已撤权成员。W3、W4 各一次提交，流程变更和当次单据写入共用根事务。失败抛出则全部回滚，保留旧流程定义和处理器以处理存量单，不引入驳回、转交或定时审批。
 
-**同次请求。** 按 [idempotency 说明](../../../../components/idempotency/README.md)及其 `src/component/api.ts`。所有业务写入依次执行以下步骤。
+**同次请求。** 按 [idempotency 说明](https://www.npmjs.com/package/@arcubase-packages/idempotency)及其 `src/component/api.ts`。所有业务写入依次执行以下步骤。
 
 1. 先查身份、操作权限与当前记录可见性。由根应用将公司和成员构成 scope，函数名及目标 ID 构成 operation，新建使用固定创建目标，key 使用同次 requestId（1–128 个可见 ASCII 字符）。采用无歧义编码，遵守组件长度限制。服务端对规范化业务输入（含目标、版本、按序行、明确的零及选择）计算确定性摘要。组件本身不比较输入。
 2. 通过 `components.idempotency.api.get` 查已有结果，命中时先比较摘要，再按最新权限投影已成功结果，不用原版本拦截合法重放。异参拒绝。未命中才校验当前状态、版本、现货、原明细余量和底数。在任何业务写之前处理预期拒绝。
 3. 调 `begin`，仅 started 执行业务写入，replayed 走相同摘要核对。完成业务与成功审计后以 recordId、attemptCount 调 `complete`，保存摘要和最小结果引用或数量快照，低于默认 60 KiB，不存整张表单，成功回执不自动过期。上述步骤同一 mutation 完成。意外异常直接抛出，回滚占用、业务、流程、审计与回执，不在失败事务内另写已提交的 fail。
 4. 结果未知时，原调用者用 M读 `requests.lookup(operation,targetId?,requestId)` 核对，operation 只接受 W1–W12 的操作名，目标按原类型检查，成员和作用域由服务端恢复。只返未找到、处理中或已提交及当前可读结果。已提交重读详情，处理中等待复核，未找到可用原输入原键重试；新意图和纠正后的提交用新键。另一请求竞争同单按最新版本与状态拒绝，竞争同一库存、可退量、序列号或唯一键时在新快照重新核算，无法完成则报冲突，绝不拆开提交。
 
-**留痕与失败边界。** 按 [auditlog 说明](../../../../components/auditlog/README.md)和 [03 数据去向与恢复](03-security-privacy.md#数据去向与恢复)。通过 `components.auditlog.api.record` 追加小写域名与动作名（如 purchase.approve）、成员 actor、requestId、目标引用、摘要、结果与必要数量，时间由服务端给出。无可识别成员时记录系统拒绝事件，不伪造成员。列表和无法定位对象的拒绝统一关联固定视图目标（如 type 为 view、id 为 purchase），不记录猜测的单号，保持 targets 非空。负库存另记实发及键对应的前后余额。写成功只记一次，重放另记复核结果。禁止凭据、完整请求、搜索词、往来方资料、价格和完整追踪号进日志。按请求或目标复核时再限审计授权、原资源范围及关联目标，不公开组件查询。
+**留痕与失败边界。** 按 [auditlog 说明](https://www.npmjs.com/package/@arcubase-packages/auditlog)和 [03 数据去向与恢复](03-security-privacy.md#数据去向与恢复)。通过 `components.auditlog.api.record` 追加小写域名与动作名（如 purchase.approve）、成员 actor、requestId、目标引用、摘要、结果与必要数量，时间由服务端给出。无可识别成员时记录系统拒绝事件，不伪造成员。列表和无法定位对象的拒绝统一关联固定视图目标（如 type 为 view、id 为 purchase），不记录猜测的单号，保持 targets 非空。负库存另记实发及键对应的前后余额。写成功只记一次，重放另记复核结果。禁止凭据、完整请求、搜索词、往来方资料、价格和完整追踪号进日志。按请求或目标复核时再限审计授权、原资源范围及关联目标，不公开组件查询。
 
 M读 在同一事务完成授权、投影和敏感访问记录，记录失败不交付数据。M读 和 M写 的可预见拒绝或冲突在业务落笔前只追加审计并返回受控失败，避免抛错回滚拒绝记录。写入开始后遇到异常，整笔中止，按运行日志与请求号诊断，不能声称留下同事务拒绝记录。Q读 只返回会话或变化信号，无业务数据读取捷径，不写日志。进入处理器之前的凭据、参数或运行时错误需由目标环境核验平台日志覆盖，与业务审计分开检查。无外部业务副作用需补偿。

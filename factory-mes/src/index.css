@@ -462,11 +462,18 @@
 .mes-shortcuts button:hover {
   background: #f5f5f4;
 }
-.mes-shortcuts .unread,
-.mes .unread {
+.inbox-button {
+  position: relative;
+  color: #57534e;
+}
+.inbox-button svg {
+  width: 19px;
+  height: 19px;
+}
+.inbox-button .unread {
   position: absolute;
-  top: -5px;
-  right: -6px;
+  top: 0;
+  right: 0;
   display: grid;
   place-items: center;
   font-size: 10px;
@@ -639,9 +646,10 @@
 }
 .phone .phone-head {
   padding: 0 14px;
-  display: flex;
+  display: grid;
+  grid-template-columns: 36px 1fr 36px;
+  text-align: center;
   align-items: center;
-  justify-content: space-between;
   min-height: 54px;
   background: white;
   border-bottom: 1px solid var(--border);
@@ -655,7 +663,9 @@
 }
 .phone .bottom-nav {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  align-items: center;
+  justify-items: center;
+  grid-template-columns: 40px 40px 1.35fr 1fr 1.1fr 1fr;
   background: white;
   width: min(100%, 620px);
   position: fixed;
@@ -684,7 +694,11 @@
   color: var(--action);
   font-weight: 600;
 }
-.phone .bottom-nav button:nth-child(3) svg {
+.phone .bottom-nav :is(.ws-user, .inbox-button) {
+  min-height: 40px;
+  justify-content: center;
+}
+.phone .bottom-nav button[data-scan="true"] svg {
   background: #cf5109;
   color: white;
   padding: 8px;
@@ -965,6 +979,10 @@
   padding: 10px 16px;
   touch-action: manipulation;
 }
+.station button[aria-haspopup="menu"] {
+  width: 50px;
+  padding: 0;
+}
 .station :is(label, .muted) {
   font-size: 16px;
 }
@@ -1117,4 +1135,15 @@ body:has(.mes-admin)
 }
 .production-progress [data-slot="progress"] {
   background: #efebff;
+}
+
+:lang(en).phone .bottom-nav button {
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.15;
+}
+
+:lang(en).phone .phone-head strong {
+  font-size: 15px;
+  overflow-wrap: anywhere;
 }

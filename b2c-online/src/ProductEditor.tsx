@@ -1,3 +1,6 @@
+import { TagEditor } from "./Tags";
+import { publicMediaUrl } from "./lib/media";
+import { availableAt, stockNote, unlimited } from "./inventory";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -12,14 +15,29 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@/components/ui/native-select";
-import { Textarea } from "@/components/ui/textarea";
+import { Check, Choice, Repeat, Text } from "./ProductFields";
+import {
+  Channels,
+  CategoryFields,
+  definitionRows,
+  MediaFields,
+  ProductContent,
+  type Details,
+  type DefinitionDraft,
+} from "./ProductContent";
+import {
+  VariantFields,
+  variantDraft,
+  variantInput,
+  type VariantDraft,
+} from "./VariantFields";
+import { missingCombinations, parseValues } from "./productMatrix";
 import { useI18n } from "./i18n";
 import { useEffect, useState } from "react";
 import { api } from "../arcubase/_generated/api";
 import {
   Action,
   Badge,
-  decimal,
   DetailHeader,
   Disclosure,
   Neighbors,
@@ -34,7 +52,7 @@ import {
   useUnsavedChanges,
 } from "./navigation";
 
-type Product = Doc<"products">;
+type Product = Context["data"]["products"][number];
 
 function Unavailable() {
   const { t } = useI18n();
@@ -72,131 +90,96 @@ function Editor({
 }: Context & { product?: Product; variantId?: string }) {
   const { t, errorText } = useI18n();
   const manager = data.role === "manager";
-  const variants = data.productVariants.filter(
-    (v) => v.productId === product?._id,
-  );
-  const selected = variantId
-    ? variants.find((v) => v._id === variantId)
-    : variants[0];
+  const records = data.productVariants
+    .filter((v) => v.productId === product?._id)
+    .sort((a, b) =>
+      Number((a.rules?.position ?? 0n) - (b.rules?.position ?? 0n)),
+    );
   const locations = data.locations.filter((l) => l.active);
-  const collections = data.collections.filter((c) =>
-    data.collectionProducts.some(
-      (cp) => cp.collectionId === c._id && cp.productId === product?._id,
-    ),
-  );
-  const original = {
+  const initialDetails: Details = {
+    ...product?.details,
+    media:
+      product?.details?.media ??
+      product?.imageUrls.map((url) => ({ url, kind: "image", alt: "" })) ??
+      [],
+  };
+  const initial = {
     title: product?.title ?? "",
     description: product?.description ?? "",
-    image: product?.imageUrls[0] ?? "",
+    handle: product?.handle ?? "",
     status: product?.status ?? "active",
-    sku: "",
-    price: "",
-    location: String(locations[0]?._id ?? ""),
-    qty: "0",
-    option: "",
-    values: "",
-    selected: "",
+    details: initialDetails,
+    tags: product?.details?.tags ?? [],
+    options: product
+      ? product.options.map((o) => ({
+          name: o.name,
+          values: o.values.join(", "),
+        }))
+      : [{ name: "", values: "" }],
+    variants: records.length ? records.map(variantDraft) : [variantDraft()],
+    collectionIds: data.collectionProducts
+      .filter((m) => m.productId === product?._id)
+      .map((m) => m.collectionId),
   };
-  const [changes, setChanges] = useState<Partial<typeof original>>({});
-  const [prices, setPrices] = useState<Record<string, string>>({});
+  const [draft, setDraft] = useState<typeof initial>();
+  const [definitions, edit] = useState<DefinitionDraft[]>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [created, setCreated] = useState("");
   const [variantDirty, setVariantDirty] = useState(false);
-  const form = { ...original, ...changes };
-  const values = [
-    ...new Set(
-      form.values
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean),
-    ),
-  ];
-  const changedPrices = variants.filter(
-    (v) =>
-      prices[v._id] !== undefined && prices[v._id] !== decimal(v.priceMinor),
+  const [matrix, showMatrix] = useState(false);
+  const [focused, focus] = useState<number>();
+  const form = draft ?? initial;
+  const { details, variants } = form;
+  const category = data.productCategories.find(
+    (c) => c.path === details.category?.trim(),
   );
-  const dirty =
-    changedPrices.length > 0 ||
-    (Object.keys(changes) as (keyof typeof original)[]).some(
-      (k) => form[k] !== original[k],
-    );
-  useUnsavedChanges(dirty || variantDirty);
+  const defs =
+    definitions ??
+    category?.definitions.map((d) => ({
+      ...d,
+      values: d.choices?.join(", ") ?? "",
+    })) ??
+    [];
+  const dirty = !!draft || !!definitions;
+  useUnsavedChanges(dirty || variantDirty || busy);
   useEffect(() => {
     if (created) replacePage(productHref(created));
   }, [created]);
+  const index =
+    focused ??
+    (variantId ? variants.findIndex((v) => v.variantId === variantId) : 0);
+  const selected = variants[index];
+  const note = selected && manager && stockNote(selected);
+  const options = form.options
+    .map((o) => ({ name: o.name.trim(), values: parseValues(o.values) }))
+    .filter((o) => o.name || o.values.length);
+  const patch = (changes: Partial<typeof form>) =>
+    setDraft({ ...form, ...changes });
+  const update = (changes: Partial<Details>) =>
+    patch({ details: { ...details, ...changes } });
+  const changeRow = (i: number, changes: Partial<VariantDraft>) =>
+    patch({
+      variants: variants.map((v, j) => (i === j ? { ...v, ...changes } : v)),
+    });
+  function select(i: number) {
+    const id = variants[i]?.variantId;
+    focus(id ? undefined : i);
+    if (id) setParam("variant", id);
+  }
   function discard() {
-    setChanges({});
-    setPrices({});
+    setDraft(undefined);
+    edit(undefined);
     setError("");
+    focus(undefined);
+    showMatrix(false);
   }
-  function field(name: keyof typeof original) {
-    return {
-      name,
-      value: form[name],
-      onChange: (event: { target: { value: string } }) =>
-        setChanges({ ...changes, [name]: event.target.value }),
-    };
-  }
-  async function save() {
-    if (busy || !dirty || !manager) return;
+  async function perform(work: () => Promise<void>) {
+    if (busy || !manager) return;
+    setError("");
     setBusy(true);
-    setError("");
     try {
-      const title = form.title.trim();
-      const description = form.description.trim();
-      const image = form.image.trim();
-      if (!title) throw Error("Enter a product title.");
-      if (image && !/^(https?:\/\/|\/(?!\/))/i.test(image))
-        throw Error(
-          "Enter an HTTP or HTTPS image URL or a path starting with /.",
-        );
-      if (product) {
-        await run(api.admin.updateProduct, {
-          productId: product._id,
-          ...(form.title !== original.title ? { title } : {}),
-          ...(form.description !== original.description ? { description } : {}),
-          ...(form.status !== original.status ? { status: form.status } : {}),
-          ...(form.image !== original.image
-            ? {
-                imageUrls: [
-                  ...(image ? [image] : []),
-                  ...product.imageUrls.slice(1),
-                ],
-              }
-            : {}),
-          prices: changedPrices.map((v) => ({
-            variantId: v._id,
-            priceMinor: minor(prices[v._id].trim()),
-          })),
-        });
-      } else {
-        const name = form.option.trim();
-        if (
-          (name || values.length) &&
-          (!name || !values.includes(form.selected))
-        )
-          throw Error("Enter an option name and select an initial variant.");
-        const location = locations.find((l) => l._id === form.location);
-        const result = (await run(api.admin.createProduct, {
-          title,
-          description,
-          sku: form.sku.trim(),
-          priceMinor: minor(form.price.trim()),
-          ...(image ? { imageUrl: image } : {}),
-          ...(location
-            ? { locationId: location._id, onHand: BigInt(form.qty) }
-            : {}),
-          ...(name
-            ? {
-                options: [{ name, values }],
-                selectedOptions: [{ name, value: form.selected }],
-              }
-            : {}),
-        })) as { productId: string };
-        setCreated(result.productId);
-      }
-      discard();
+      await work();
     } catch (reason) {
       setError(
         reason instanceof Error ? reason.message : "Unable to save changes.",
@@ -205,7 +188,160 @@ function Editor({
       setBusy(false);
     }
   }
+  function saveCategory() {
+    void perform(async () => {
+      await run(api.admin.saveCategory, {
+        path: details.category!.trim(),
+        definitions: definitionRows(defs),
+      });
+      edit(undefined);
+    });
+  }
+  function save() {
+    if (!dirty) return;
+    void perform(async () => {
+      if (!form.title.trim()) throw Error("Enter a product title.");
+      if (definitions || (details.category?.trim() && !category))
+        throw Error("Save the category before saving the product.");
+      const result = await run(api.admin.saveProduct, {
+        productId: product?._id,
+        title: form.title.trim(),
+        description: form.description.trim(),
+        handle: form.handle.trim() || undefined,
+        status: form.status,
+        details: {
+          ...details,
+          sizeGuide: details.sharedContent?.some(
+            (ref) => ref.placement === "sizeGuide",
+          )
+            ? undefined
+            : details.sizeGuide,
+          tags: form.tags,
+          category: details.category?.trim() || undefined,
+          parameters: details.parameters?.filter((p) => p.value.trim()),
+        },
+        options,
+        collectionIds: form.collectionIds,
+        variants: variants.map((v, i) =>
+          variantInput(
+            {
+              ...v,
+              selectedOptions: options.map((o) => ({
+                name: o.name,
+                value:
+                  v.selectedOptions.find((x) => x.name === o.name)?.value ?? "",
+              })),
+            },
+            i,
+          ),
+        ),
+      });
+      if (!product) setCreated(result.productId);
+      discard();
+    });
+  }
+  function generate() {
+    try {
+      const current = variants.map((v) => ({
+        ...v,
+        selectedOptions: options.map((o) => {
+          const value = v.selectedOptions.find((x) => x.name === o.name)?.value;
+          if (
+            (!value || !o.values.includes(value)) &&
+            (variants.length > 1 || v.variantId)
+          )
+            throw Error(
+              "Choose valid option values for each existing variant first.",
+            );
+          return { name: o.name, value: value || o.values[0] };
+        }),
+      }));
+      const added = missingCombinations(
+        options,
+        current.map((v) => v.selectedOptions),
+      );
+      patch({
+        variants: [
+          ...current,
+          ...added.map((selectedOptions) => ({
+            ...variantDraft(),
+            selectedOptions,
+            price: current[0].price,
+          })),
+        ],
+      });
+      setError("");
+      showMatrix(true);
+    } catch (reason) {
+      setError(
+        reason instanceof Error ? reason.message : "Invalid product options",
+      );
+    }
+  }
+  const stockField = (
+    v: VariantDraft,
+    i: number,
+    l: Doc<"locations">,
+    label: string,
+  ) => {
+    const row = v.stock.find((s) => s.locationId === l._id);
+    const onHand =
+      data.inventoryLevels.find(
+        (s) => s.variantId === v.variantId && s.locationId === l._id,
+      )?.onHand ?? 0n;
+    return (
+      <Text
+        key={l._id}
+        label={label}
+        value={row?.quantity ?? String(onHand)}
+        change={(quantity) =>
+          changeRow(i, {
+            stock: [
+              ...v.stock.filter((s) => s.locationId !== l._id),
+              {
+                locationId: l._id,
+                quantity,
+                expectedOnHand: row?.expectedOnHand ?? onHand,
+              },
+            ],
+          })
+        }
+      />
+    );
+  };
+  const optionSelectors = (v: VariantDraft, i: number) =>
+    options.map((o, j) => {
+      const current = v.selectedOptions.find((s) => s.name === o.name)?.value;
+      return (
+        <Choice
+          key={j}
+          label={
+            !product && i === 0 && j === 0
+              ? "Initial variant"
+              : o.name + " · " + t("Option value")
+          }
+          value={current && o.values.includes(current) ? current : ""}
+          items={o.values.map((value) => [value, value])}
+          empty="Choose a value"
+          change={(value) =>
+            changeRow(i, {
+              selectedOptions: [
+                ...v.selectedOptions.filter((s) => s.name !== o.name),
+                { name: o.name, value },
+              ],
+            })
+          }
+        />
+      );
+    });
   const heading = product?.title ?? t("Add product");
+  const suggestions = (field: "brand" | "productType") => [
+    ...new Set(
+      data.products.flatMap((p) =>
+        p.details?.[field] ? [p.details[field]] : [],
+      ),
+    ),
+  ];
   return (
     <div className="detail-page product-page">
       <DetailHeader parent="Products" title={heading}>
@@ -223,12 +359,18 @@ function Editor({
         id="product-editor"
         onSubmit={(e) => {
           e.preventDefault();
-          void save();
+          save();
         }}
       >
-        {dirty && (
+        {(dirty || busy || error) && (
           <div className="save-bar">
-            <span>{t("Unsaved changes")}</span>
+            <span>
+              {busy
+                ? t("Saving…")
+                : dirty
+                  ? t("Unsaved changes")
+                  : t("Product media")}
+            </span>
             <Button
               variant="outline"
               type="button"
@@ -237,334 +379,429 @@ function Editor({
             >
               {t("Discard")}
             </Button>
-            <Button type="submit" disabled={busy}>
-              {busy ? t("Saving…") : t("Save")}
+            <Button type="submit" disabled={busy || !dirty}>
+              {t("Save")}
             </Button>
             {error && <FieldError>{errorText(error)}</FieldError>}
           </div>
         )}
         <FieldSet disabled={busy} className="detail-grid">
           <div className="detail-main">
-            <div className="product-media">
-              {form.image && <img src={form.image} alt={form.title} />}
-              {product?.imageUrls
-                .slice(1)
-                .map((src, i) => <img key={i} src={src} alt="" />)}
-              {manager ? (
-                <Field>
-                  <FieldLabel htmlFor="product-image">
-                    {t("Image URL")}
-                  </FieldLabel>
-                  <Input
-                    id="product-image"
-                    {...field("image")}
-                    placeholder="https://…"
-                  />
-                </Field>
-              ) : (
-                !form.image && <small>{t("No product images")}</small>
-              )}
-            </div>
             {manager ? (
               <>
-                <Field className="product-title">
-                  <FieldLabel htmlFor="product-title">
-                    {t("Product title")}
-                  </FieldLabel>
-                  <Input
-                    id="product-title"
-                    required
-                    placeholder={t("Add product title")}
-                    {...field("title")}
+                <Card className="card product-fields">
+                  <Field className="product-title">
+                    <FieldLabel htmlFor="product-title">
+                      {t("Product title")}
+                    </FieldLabel>
+                    <Input
+                      id="product-title"
+                      required
+                      value={form.title}
+                      placeholder={t("Add product title")}
+                      onChange={(e) => patch({ title: e.target.value })}
+                    />
+                  </Field>
+                  <Text
+                    label="Subtitle"
+                    value={details.subtitle}
+                    change={(subtitle) => update({ subtitle })}
                   />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="product-description">
-                    {t("Description")}
-                  </FieldLabel>
-                  <Textarea
-                    id="product-description"
-                    aria-label={t("Description")}
-                    rows={6}
-                    placeholder={t("Add a product description")}
-                    {...field("description")}
+                  <Text
+                    label="Description"
+                    markdown
+                    value={form.description}
+                    hint={t("Add a product description")}
+                    change={(description) => patch({ description })}
                   />
-                </Field>
+                </Card>
+                <Card className="card product-fields">
+                  <MediaFields
+                    details={details}
+                    options={options}
+                    run={run}
+                    perform={perform}
+                    update={update}
+                  />
+                </Card>
+                <Card className="card product-fields">
+                  <CategoryFields
+                    data={data}
+                    definitions={defs}
+                    edit={edit}
+                    save={saveCategory}
+                    details={details}
+                    update={update}
+                  />
+                </Card>
               </>
             ) : (
-              <p>{form.description || t("No description")}</p>
-            )}
-            {!product ? (
-              <Card className="card product-fields">
-                <Disclosure label={t("Product options")}>
-                  <Field>
-                    <FieldLabel htmlFor="product-option">
-                      {t("Option name")}
-                    </FieldLabel>
-                    <Input
-                      id="product-option"
-                      {...field("option")}
-                      placeholder={t("Finish")}
-                    />
-                  </Field>
-                  <Field>
-                    <FieldLabel htmlFor="product-values">
-                      {t("Option values")}
-                    </FieldLabel>
-                    <Input
-                      id="product-values"
-                      {...field("values")}
-                      placeholder={t("Oak, Walnut")}
-                    />
-                  </Field>
-                  <Field>
-                    <FieldLabel htmlFor="product-initial">
-                      {t("Initial variant")}
-                    </FieldLabel>
-                    <NativeSelect
-                      id="product-initial"
-                      {...field("selected")}
-                      aria-label={t("Initial variant")}
-                    >
-                      <NativeSelectOption value="">
-                        {t("Choose a value")}
-                      </NativeSelectOption>
-                      {values.map((v) => (
-                        <NativeSelectOption key={v} value={v}>
-                          {v}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                  </Field>
-                </Disclosure>
-                <div className="pair">
-                  <Field>
-                    <FieldLabel htmlFor="product-price">
-                      {t("Price")}
-                    </FieldLabel>
-                    <Input
-                      id="product-price"
-                      required
-                      {...field("price")}
-                      inputMode="decimal"
-                      placeholder="0.00"
-                    />
-                  </Field>
-                  <Field>
-                    <FieldLabel htmlFor="product-sku">{t("SKU")}</FieldLabel>
-                    <Input id="product-sku" required {...field("sku")} />
-                  </Field>
+              <>
+                <div className="product-media">
+                  {product?.imageUrls.map((url) => (
+                    <img key={url} src={publicMediaUrl(url)} alt={form.title} />
+                  ))}
+                  {!product?.imageUrls.length && (
+                    <small>{t("No product images")}</small>
+                  )}
                 </div>
-                {locations.length > 0 && (
-                  <div className="pair">
-                    <Field>
-                      <FieldLabel htmlFor="product-location">
-                        {t("Location")}
-                      </FieldLabel>
-                      <NativeSelect
-                        id="product-location"
-                        aria-label={t("Location")}
-                        {...field("location")}
-                      >
-                        {locations.map((l) => (
-                          <NativeSelectOption key={l._id} value={l._id}>
-                            {l.name}
-                          </NativeSelectOption>
-                        ))}
-                      </NativeSelect>
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor="product-qty">
-                        {t("On hand")}
-                      </FieldLabel>
-                      <Input
-                        id="product-qty"
-                        type="number"
-                        min="0"
-                        required
-                        {...field("qty")}
-                      />
-                    </Field>
-                  </div>
-                )}
-              </Card>
-            ) : (
-              <Card className="card product-fields">
-                <h2>{t("Variants")}</h2>
-                {product.options.map((o) => (
-                  <span key={o.name}>
-                    {o.name} · {o.values.join(", ")}
-                  </span>
-                ))}
-                <div className="variant-editor">
+                <p>{form.description || t("No description")}</p>
+              </>
+            )}
+            <Card className="card product-fields">
+              <h2>{t("Variants")}</h2>
+              {manager && (
+                <>
+                  <Disclosure label={t("Product options")}>
+                    <Repeat
+                      rows={form.options}
+                      ordered
+                      change={(options) => patch({ options })}
+                      add="Add option"
+                      empty={{ name: "", values: "" }}
+                    >
+                      {(o, set) => (
+                        <div className="edit-grid">
+                          <Text
+                            label="Option name"
+                            value={o.name}
+                            change={(name) => set({ ...o, name })}
+                            hint={t("Finish")}
+                          />
+                          <Text
+                            label="Option values"
+                            value={o.values}
+                            change={(values) => set({ ...o, values })}
+                            hint={t("Oak, Walnut")}
+                          />
+                        </div>
+                      )}
+                    </Repeat>
+                    {!product && variants.length === 1 && (
+                      <div className="edit-grid">
+                        {optionSelectors(variants[0], 0)}
+                      </div>
+                    )}
+                    <Button
+                      variant="secondary"
+                      type="button"
+                      onClick={generate}
+                    >
+                      {t("Generate missing combinations")}
+                    </Button>
+                    <small>
+                      {t(
+                        "Adds up to 100 at a time. Remove unwanted new rows before saving.",
+                      )}
+                    </small>
+                  </Disclosure>
+                  {(product || variants.length > 1) && (
+                    <Disclosure
+                      label={t("Edit variant matrix")}
+                      open={matrix}
+                      onOpenChange={showMatrix}
+                    >
+                      {matrix && (
+                        <Repeat
+                          rows={variants}
+                          ordered
+                          change={(rows) => {
+                            patch({ variants: rows });
+                            focus(Math.max(0, rows.indexOf(selected)));
+                          }}
+                          canRemove={(v) => !v.variantId && variants.length > 1}
+                        >
+                          {(v, set, i) => (
+                            <>
+                              <strong>
+                                {v.sku || t("New variant")} · {i + 1}
+                              </strong>
+                              <div className="edit-grid">
+                                {optionSelectors(v, i)}
+                                <Text
+                                  label="Row SKU"
+                                  value={v.sku}
+                                  change={(sku) => set({ ...v, sku })}
+                                />
+                                <Text
+                                  label="Row price"
+                                  value={v.price}
+                                  change={(price) => set({ ...v, price })}
+                                />
+                                {stockNote(v) ? (
+                                  <small>{t(stockNote(v)!)}</small>
+                                ) : (
+                                  locations.map((l) =>
+                                    stockField(
+                                      v,
+                                      i,
+                                      l,
+                                      t("On hand") + " · " + l.name,
+                                    ),
+                                  )
+                                )}
+                              </div>
+                              <Check
+                                label="Available for sale"
+                                value={v.active}
+                                change={(active) => set({ ...v, active })}
+                              />
+                            </>
+                          )}
+                        </Repeat>
+                      )}
+                    </Disclosure>
+                  )}
+                </>
+              )}
+              <div
+                className={
+                  product || variants.length > 1
+                    ? "variant-editor"
+                    : "product-fields"
+                }
+              >
+                {(product || variants.length > 1) && (
                   <div className="variant-list">
-                    {variants.map((v) => {
-                      const available = data.inventoryLevels
-                        .filter(
-                          (l) =>
-                            l.variantId === v._id &&
-                            locations.some((loc) => loc._id === l.locationId),
-                        )
-                        .reduce((sum, l) => sum + l.onHand - l.committed, 0n);
+                    {variants.map((v, i) => {
+                      const counts = locations.map((l) =>
+                        v.variantId
+                          ? availableAt(data, v.variantId, l._id)
+                          : 0n,
+                      );
+                      const available = counts.includes(unlimited)
+                        ? unlimited
+                        : counts.reduce((a, b) => a + b, 0n);
                       return (
                         <Button
                           variant="outline"
                           className="block h-auto w-full min-w-0 border-transparent px-2 text-left whitespace-normal shadow-none"
-                          key={v._id}
+                          key={v.variantId ?? i}
                           type="button"
-                          aria-pressed={selected === v}
-                          onClick={() => setParam("variant", v._id)}
+                          aria-pressed={i === index}
+                          onClick={() => select(i)}
                         >
                           {v.selectedOptions
                             .map((o) => o.name + ": " + o.value)
-                            .join(", ") || v.sku}
+                            .join(", ") ||
+                            v.sku ||
+                            t("New variant")}
                           <small>
-                            {manager && money(v.priceMinor) + " · "}
-                            {t("{count} available", {
-                              count: String(available),
-                            })}
+                            {manager &&
+                              /^\d+(\.\d{1,2})?$/.test(v.price) &&
+                              money(minor(v.price)) + " · "}
+                            {v.active
+                              ? available === unlimited
+                                ? t("Not tracked")
+                                : t("{count} available", { count: available })
+                              : t("Disabled")}
                           </small>
                         </Button>
                       );
                     })}
                   </div>
-                  {selected ? (
-                    <div className="variant-body">
-                      <div>
-                        <small>{t("SKU")}</small>
-                        <strong>{selected.sku}</strong>
-                      </div>
-                      {manager && (
-                        <Field>
-                          <FieldLabel htmlFor="variant-price">
-                            {t("Price")}
-                          </FieldLabel>
-                          <Input
-                            id="variant-price"
-                            required
-                            name="price"
-                            inputMode="decimal"
-                            value={
-                              prices[selected._id] ??
-                              decimal(selected.priceMinor)
-                            }
-                            onChange={(e) =>
-                              setPrices({
-                                ...prices,
-                                [selected._id]: e.target.value,
-                              })
-                            }
-                          />
-                        </Field>
-                      )}
-                      <h2>{t("Inventory")}</h2>
-                      {!locations.length && (
-                        <small>{t("No active locations")}</small>
-                      )}
-                      {locations.map((l) => {
-                        const level = data.inventoryLevels.find(
-                          (s) =>
-                            s.locationId === l._id &&
-                            s.variantId === selected._id,
-                        );
-                        const onHand = level?.onHand ?? 0n;
-                        const committed = level?.committed ?? 0n;
-                        return (
-                          <div className="variant-stock" key={l._id}>
-                            <div>
-                              <strong>{l.name}</strong>
+                )}
+                {selected ? (
+                  <div className="variant-body">
+                    {manager ? (
+                      <VariantFields
+                        v={selected}
+                        patch={(changes) => changeRow(index, changes)}
+                        data={data}
+                        definitions={definitionRows(defs)}
+                        images={
+                          details.media
+                            ?.filter((m) => m.kind === "image")
+                            .map((m) => m.url) ?? []
+                        }
+                      />
+                    ) : (
+                      <strong>{selected.sku}</strong>
+                    )}
+                    <h2>{t("Inventory")}</h2>
+                    {!locations.length && (
+                      <small>{t("No active locations")}</small>
+                    )}
+                    {note && <small>{t(note)}</small>}
+                    {locations.map((l, i) => {
+                      if (!selected.variantId)
+                        return note
+                          ? null
+                          : stockField(
+                              selected,
+                              index,
+                              l,
+                              i ? t("On hand") + " · " + l.name : "On hand",
+                            );
+                      const level = data.inventoryLevels.find(
+                        (s) =>
+                          s.locationId === l._id &&
+                          s.variantId === selected.variantId,
+                      );
+                      const onHand = level?.onHand ?? 0n,
+                        committed = level?.committed ?? 0n;
+                      const available = availableAt(
+                        data,
+                        selected.variantId,
+                        l._id,
+                      );
+                      return (
+                        <div key={l._id} className="variant-stock">
+                          <div>
+                            <strong>{l.name}</strong>
+                            <small>
+                              {t(
+                                "{available} available · {committed} committed · {onHand} on hand",
+                                {
+                                  available:
+                                    available === unlimited
+                                      ? t("Not tracked")
+                                      : available,
+                                  committed,
+                                  onHand,
+                                },
+                              )}
+                            </small>
+                            {!!level?.backordered && (
                               <small>
-                                {t(
-                                  "{available} available · {committed} committed · {onHand} on hand",
-                                  {
-                                    available: String(onHand - committed),
-                                    committed: String(committed),
-                                    onHand: String(onHand),
-                                  },
-                                )}
+                                {t("{count} backordered", {
+                                  count: level.backordered,
+                                })}
                               </small>
-                            </div>
-                            {manager && (
-                              <Button
-                                variant="outline"
-                                type="button"
-                                onClick={() =>
-                                  open({
-                                    view: "stock",
-                                    id: JSON.stringify([selected._id, l._id]),
-                                  })
-                                }
-                              >
-                                {t("Adjust")}
-                              </Button>
                             )}
                           </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <p>{t("Variant unavailable")}</p>
-                  )}
-                </div>
+                          {manager && !note && (
+                            <Button
+                              variant="outline"
+                              type="button"
+                              disabled={dirty}
+                              onClick={() =>
+                                open({
+                                  view: "stock",
+                                  id: JSON.stringify([
+                                    selected.variantId,
+                                    l._id,
+                                  ]),
+                                })
+                              }
+                            >
+                              {t("Adjust")}
+                            </Button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p>{t("Variant unavailable")}</p>
+                )}
+              </div>
+            </Card>
+            {manager && (
+              <Card className="card product-fields">
+                <ProductContent
+                  details={details}
+                  options={options}
+                  data={data}
+                  update={update}
+                  productId={product?._id}
+                />
+                <Disclosure label={t("Search engine listing")}>
+                  <Text
+                    label="URL handle"
+                    value={form.handle}
+                    change={(handle) => patch({ handle })}
+                  />
+                  <Text
+                    label="Search title"
+                    value={details.seoTitle}
+                    change={(seoTitle) => update({ seoTitle })}
+                  />
+                  <Text
+                    label="Search description"
+                    value={details.seoDescription}
+                    multiline
+                    change={(seoDescription) => update({ seoDescription })}
+                  />
+                </Disclosure>
               </Card>
             )}
           </div>
           <div className="detail-aside">
             <div className="product-fields">
-              {manager && product ? (
-                <Field>
-                  <FieldLabel htmlFor="product-status">
-                    {t("Status")}
-                  </FieldLabel>
-                  <NativeSelect
-                    id="product-status"
-                    aria-describedby="product-status-description"
-                    aria-label={t("Status")}
-                    {...field("status")}
-                  >
-                    <NativeSelectOption value="active">
-                      {t("Active")}
-                    </NativeSelectOption>
-                    <NativeSelectOption value="draft">
-                      {t("Draft")}
-                    </NativeSelectOption>
-                    <NativeSelectOption value="archived">
-                      {t("Archived")}
-                    </NativeSelectOption>
-                  </NativeSelect>
-                </Field>
+              {manager ? (
+                <Choice
+                  label="Status"
+                  value={form.status}
+                  items={[
+                    ["active", t("Active")],
+                    ["draft", t("Draft")],
+                    ["archived", t("Archived")],
+                  ]}
+                  change={(status) => patch({ status })}
+                />
               ) : (
-                <div>
-                  <Badge text={form.status} />
-                </div>
+                <Badge text={form.status} />
               )}
-              <FieldDescription
-                id="product-status-description"
-                className="text-xs"
-              >
-                {!product
-                  ? t("New products are published to the online store.")
-                  : form.status === "active"
-                    ? t("Active variants appear in the online store.")
-                    : t("Hidden from the online store.")}
-              </FieldDescription>
+              {manager && (
+                <FieldDescription className="text-xs">
+                  {t(
+                    form.status === "active" &&
+                      !details.channels?.some(
+                        (c) =>
+                          c.name.trim().toLowerCase() === "online" &&
+                          !c.published,
+                      )
+                      ? "Active variants appear in the online store."
+                      : "Hidden from the online store.",
+                  )}
+                </FieldDescription>
+              )}
+              {manager && <Channels details={details} update={update} />}
             </div>
             {manager && (
-              <div className="product-fields">
-                <h2>{t("Collections")}</h2>
-                {collections.length ? (
-                  collections.map((c) => (
-                    <a
-                      href={"#Collections/" + encodeURIComponent(c._id)}
+              <>
+                <div className="product-fields">
+                  <Text
+                    label="Brand"
+                    value={details.brand}
+                    options={suggestions("brand")}
+                    change={(brand) => update({ brand })}
+                  />
+                  <Text
+                    label="Product type"
+                    value={details.productType}
+                    options={suggestions("productType")}
+                    change={(productType) => update({ productType })}
+                  />
+                  <TagEditor
+                    data={data}
+                    system="products"
+                    tags={form.tags}
+                    onChange={(tags) => patch({ tags })}
+                  />
+                </div>
+                <div className="product-fields">
+                  <h2>{t("Collections")}</h2>
+                  {data.collections.map((c) => (
+                    <Check
                       key={c._id}
-                    >
-                      {c.title}
-                    </a>
-                  ))
-                ) : (
-                  <small>{t("No collections")}</small>
-                )}
-              </div>
+                      label={c.title}
+                      value={form.collectionIds.includes(c._id)}
+                      change={(on) =>
+                        patch({
+                          collectionIds: on
+                            ? [...form.collectionIds, c._id]
+                            : form.collectionIds.filter((id) => id !== c._id),
+                        })
+                      }
+                    />
+                  ))}
+                  {!data.collections.length && (
+                    <small>{t("No collections")}</small>
+                  )}
+                </div>
+              </>
             )}
           </div>
         </FieldSet>
@@ -572,6 +809,7 @@ function Editor({
       {manager && product && product.options.length > 0 && (
         <Disclosure
           label={t("Add variant")}
+          hidden={dirty}
           className="product-add"
           onChange={(event) => {
             const control = event.target;

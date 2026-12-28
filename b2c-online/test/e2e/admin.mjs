@@ -117,8 +117,8 @@ try {
   await page.getByText("Add variant", { exact: true }).click();
   await fill("Variant SKU", "TEMP");
   await fill("Variant SKU", "");
-  await page.getByLabel("Finish").selectOption("Walnut");
-  await page.getByLabel("Finish").selectOption("Oak");
+  await page.getByLabel("Finish", { exact: true }).selectOption("Walnut");
+  await page.getByLabel("Finish", { exact: true }).selectOption("Oak");
   await click("Settings");
   await page
     .getByRole("heading", { name: "Store details" })
@@ -127,7 +127,7 @@ try {
   await page.getByText("Add variant", { exact: true }).click();
   await fill("Variant SKU", "WAL-" + Date.now());
   await fill("Variant price", "42.50");
-  await page.getByLabel("Finish").selectOption("Walnut");
+  await page.getByLabel("Finish", { exact: true }).selectOption("Walnut");
   await click("Create variant");
   await page
     .getByText(/Finish: Walnut/)
@@ -221,7 +221,7 @@ try {
   await page.getByText(tracking, { exact: false }).first().waitFor();
   await page
     .locator(".order-shipment")
-    .getByText(/1 × FS-/)
+    .getByText(/1 × HIBI-/)
     .waitFor();
   await click("Back");
   await click("Orders");
@@ -239,9 +239,10 @@ try {
     .click();
   await page
     .locator(".disclosure-trigger")
-    .filter({ hasText: "Refund FS-" })
+    .filter({ hasText: "Refund HIBI-" })
     .first()
     .click();
+  await page.getByRole("checkbox", { name: /^Refund HIBI-/ }).first().check();
   await page.getByLabel("Returned items").first().selectOption({ index: 1 });
   await fill("Refund reason", "Returned in good condition");
   await click("Issue refund");
@@ -337,7 +338,7 @@ try {
     .click();
   await page
     .locator(".disclosure-trigger")
-    .filter({ hasText: "Release $2.50" })
+    .filter({ hasText: "Release CN¥2.50" })
     .click();
   await page
     .getByLabel("Reason", { exact: true })
@@ -346,7 +347,7 @@ try {
   await click("Release funds");
   await page
     .locator(".disclosure-trigger")
-    .filter({ hasText: "Release $2.50" })
+    .filter({ hasText: "Release CN¥2.50" })
     .waitFor({ state: "detached" });
   await click("Close");
   await click("Support");
@@ -385,7 +386,7 @@ try {
   await click("Collections");
   await click("Add collection");
   await fill("Title", "Office essentials");
-  await page.getByLabel("Sora Table Lamp").check();
+  await page.getByRole("checkbox", { name: "CLK-151 Ceramic Teapot" }).check();
   await click("Create collection");
   await page.getByText("Office essentials", { exact: true }).waitFor();
   await page.getByRole("link", { name: "Office essentials" }).click();
@@ -405,20 +406,20 @@ try {
     await click(name);
     await page.getByRole("heading", { name, exact: true }).waitFor();
   }
-  await fill("Store name", "Forma Studio Test");
+  await fill("Store name", "hibi Test");
   await click("Save settings");
   await page
     .locator(".identity")
-    .filter({ hasText: "Forma Studio Test" })
+    .filter({ hasText: "hibi Test" })
     .waitFor();
-  await fill("Search store", "Sora");
+  await fill("Search store", "CLK-151");
   await page
-    .getByRole("link", { name: /Sora Table Lamp/ })
+    .getByRole("link", { name: /CLK-151 Ceramic Teapot/ })
     .first()
     .click();
   await page
     .locator("main h1")
-    .filter({ hasText: "Sora Table Lamp" })
+    .filter({ hasText: "CLK-151 Ceramic Teapot" })
     .waitFor();
   // Exercise the restricted view; authorization itself is checked by the backend tests.
   await page.route("**/__demo", async (route) => {

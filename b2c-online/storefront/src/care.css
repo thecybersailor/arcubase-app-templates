@@ -1,0 +1,95 @@
+.care .ca-shipping > * + *,
+.care-review > * + * {
+  margin-top: 10px;
+}
+.care .ca-field .shop-select {
+  width: 100%;
+  min-width: 0;
+  padding: 10px;
+  background: white;
+  color: inherit;
+  border: 1px solid #c8c7c1;
+  border-radius: 5px;
+  font-size: 16px;
+}
+.care .ca-field input[type="file"] {
+  font-size: 14px;
+}
+.care .ca-conversation {
+  width: 100%;
+}
+.care .ca-conversation b {
+  color: #8b4717;
+}
+.care-thread {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.care-thread > div {
+  width: fit-content;
+  max-width: 90%;
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: #f5f4f0;
+}
+.care-thread .care-buyer {
+  justify-self: end;
+  background: #eaf2ef;
+}
+.care-thread p,
+.care-review p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: inherit;
+  margin-bottom: 0;
+}
+.care-product {
+  width: min(90%, 1120px);
+  margin: 40px auto;
+  padding: 24px 0;
+  line-height: 1.55;
+}
+.care-product h2 {
+  font-size: 1.4rem;
+  font-weight: 500;
+  margin: 0;
+}
+.care-product button {
+  font: inherit;
+  cursor: pointer;
+  background: transparent;
+  color: inherit;
+  border: none;
+  padding: 8px 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.care-product .care-review {
+  padding: 18px 0;
+  border-top: 1px solid #ddd;
+  margin-top: 16px;
+}
+.care-review span {
+  color: #975e1d;
+  letter-spacing: 2px;
+}
+.care-review blockquote {
+  margin: 12px 0 0;
+  border-left: 2px solid #bbb;
+  padding: 8px 16px;
+  background: #f8f7f4;
+}
+.care-review blockquote p {
+  margin-top: 5px;
+}
+.care-review img,
+.care-thread img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(100%, 280px);
+  max-height: 300px;
+  margin-top: 10px;
+  border-radius: 6px;
+}

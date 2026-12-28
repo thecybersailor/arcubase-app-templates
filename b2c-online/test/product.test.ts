@@ -8,21 +8,23 @@ test("editing a product updates the catalog and leaves existing order lines unch
   const before = await call("admin.snapshot", {})
   const productId = before.products[0]._id
   const variantId = before.productVariants[0]._id
+  await assert.rejects(
+    call("admin.updateProduct", { productId, imageUrls: ["/products/2.svg"], prices: [] }),
+    /structured media/,
+  )
   await call("admin.updateProduct", {
     productId,
-    title: " New lamp ",
-    description: "Brass base",
+    title: " New teapot ",
+    description: "Glazed ceramic",
     status: "draft",
-    imageUrls: ["/products/2.svg"],
     prices: [{ variantId, priceMinor: 4200n }],
   })
   const after = await call("admin.snapshot", {})
   assert.deepEqual(after.products[0], {
     ...before.products[0],
-    title: "New lamp",
-    description: "Brass base",
+    title: "New teapot",
+    description: "Glazed ceramic",
     status: "draft",
-    imageUrls: ["/products/2.svg"],
   })
   assert.equal(after.productVariants[0].priceMinor, 4200n)
   assert.deepEqual(after.orderLines, before.orderLines)
@@ -83,4 +85,35 @@ test("a price-only edit cannot republish a product changed in another tab", asyn
   const after = await call("admin.snapshot", {})
   assert.equal(after.products[0].status, "draft")
   assert.equal(after.productVariants[0].priceMinor, 5000n)
+})
+
+test("simple product writes validate every image URL", async () => {
+  const { call } = createTestEnv()
+  await call("admin", "admin.initialize", { identity: "manager", name: "Store", currency: "USD" })
+  const product = { title: "Lamp", sku: "LAMP", priceMinor: 80n }
+  const imageUrl = "javascript:alert(1)"
+  await assert.rejects(call("manager", "admin.createProduct", { ...product, imageUrl }), /Invalid media URL/)
+  const { productId } = await call("manager", "admin.createProduct", { ...product, imageUrl: "/front.png" })
+  await assert.rejects(
+    call("manager", "admin.updateProduct", { productId, prices: [], imageUrls: ["/front.png", imageUrl] }),
+    /Invalid media URL/,
+  )
+})
+
+test("simple edits preserve structured media and keep prices below compare-at prices", async () => {
+  const { call, rows } = createTestEnv()
+  await call("admin", "admin.initialize", { identity: "manager", name: "Store", currency: "USD" })
+  const { productId, variantId } = await call("manager", "admin.saveProduct", {
+    title: "Lamp", handle: "lamp", description: "", status: "active", options: [], collectionIds: [],
+    details: { media: [{ kind: "image", url: "/front.png", alt: "Front" }] },
+    variants: [{ sku: "LAMP", active: true, selectedOptions: [], priceMinor: 80n, compareAtMinor: 100n, stock: [] }],
+  })
+  const edit = (priceMinor: bigint, imageUrls?: string[]) =>
+    call("manager", "admin.updateProduct", { productId, prices: [{ variantId, priceMinor }], imageUrls })
+  await assert.rejects(edit(90n, ["/back.png"]), /media/)
+  for (const price of [100n, 120n]) await assert.rejects(edit(price), /Invalid variant/)
+  assert.deepEqual(rows("products")[0].imageUrls, ["/front.png"])
+  assert.equal(rows("productVariants")[0].priceMinor, 80n)
+  await edit(99n)
+  assert.equal(rows("productVariants")[0].priceMinor, 99n)
 })

@@ -174,6 +174,8 @@ test("敏感访问、写入、拒绝有可追溯目标，日志不含搜索词�
   const key = f.request();
   const data = await f.ok("buyer", "purchase.save", args, key);
   const event = f.audits(key)[0];
+  assert.equal(event.source, "erp");
+  assert.equal(event.result, "success");
   assert.deepEqual(
     [event.actorId, event.action],
     [f.member("buyer"), "purchase.save"],
@@ -190,6 +192,7 @@ test("敏感访问、写入、拒绝有可追溯目标，日志不含搜索词�
   });
   assert.equal(error.message, unavailable);
   const rejected = f.audits(error.requestId)[0];
+  assert.equal(rejected.result, "failed");
   const targets = f.component("auditlog", "targets");
   assert.ok(
     targets.some(

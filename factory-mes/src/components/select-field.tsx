@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n";
 import {
   Children,
   isValidElement,
@@ -44,6 +45,8 @@ export function SelectField({
   disabled,
   "aria-label": label,
 }: Props) {
+  const { t: tr } = useI18n();
+
   const resetKey = useId();
   const [local, setLocal] = useState(defaultValue);
   const items = Children.toArray(children).filter((child) =>
@@ -82,7 +85,9 @@ export function SelectField({
           aria-invalid={invalid}
           className="mes-select"
         >
-          <SelectValue placeholder={placeholder?.props.children ?? "请选择"} />
+          <SelectValue
+            placeholder={placeholder?.props.children ?? tr("请选择")}
+          />
         </SelectTrigger>
         <SelectContent
           position="popper"

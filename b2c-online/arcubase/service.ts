@@ -2,7 +2,11 @@ import { v } from "arcubase/values"
 import { mutation } from "./_generated/server.js"
 import { executeService } from "./lib/funds.js"
 
-const request = { reason: v.string(), requestKey: v.string() }
+const request = {
+  reason: v.string(),
+  requestKey: v.string(),
+  publicNote: v.optional(v.string()),
+}
 const byOrder = { ...request, orderId: v.id("orders") }
 const byCustomer = { ...request, customerId: v.id("customers") }
 export const cancel = mutation({

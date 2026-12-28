@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n.js";
 import { useState } from "react";
 import { useMutation } from "arcubase/react";
 import { Plus, RotateCcw, Trash2 } from "lucide-react";
@@ -21,7 +22,7 @@ import {
   Product,
   Loading,
   Link,
-  status,
+  Status,
   flow,
   productName,
   tracks,
@@ -31,6 +32,7 @@ import { BackorderDialog } from "./BackorderDialog.js";
 import { ReturnDialog, type ReturnDraft } from "./ReturnDialog.js";
 
 function Transfer() {
+  const { t } = useI18n();
   const { request, go } = useWorkspace();
   const transfer = useMutation(api.operations.transfer);
   const state = useView("options", useMutation(api.options.forForm), {
@@ -44,7 +46,11 @@ function Transfer() {
   if (!options) return <Loading state={state} />;
   if (options.missing.length)
     return (
-      <Notice>缺少{options.missing.join("、")}，暂时无法创建调拨单。</Notice>
+      <Notice>
+        {t("缺少{items}，暂时无法创建调拨单。", {
+          items: options.missing.map((item) => t(item)).join(t("、")),
+        })}
+      </Notice>
     );
   const warehouses = warehouseChoices(options.warehouses);
   const fromWarehouseId = (from || warehouses[0].value) as Id<"warehouses">;
@@ -61,47 +67,49 @@ function Transfer() {
           skuId: sku.skuId,
           qty,
         }),
-      (r) => go("/operations/" + r.pickingId, "已保存 " + r.no),
+      (r) =>
+        go("/operations/" + r.pickingId, ["已保存 {name}", { name: r.no }]),
     );
   }
   return (
     <>
       <div className="pair">
-        <Field name="来源仓库">
+        <Field name={t("来源仓库")}>
           <Pick
             list={warehouses}
-            label="来源仓库"
+            label={t("来源仓库")}
             v={fromWarehouseId}
             set={setFrom}
           />
         </Field>
-        <Field name="目标仓库">
+        <Field name={t("目标仓库")}>
           <Pick
             list={warehouses}
-            label="目标仓库"
+            label={t("目标仓库")}
             v={toWarehouseId}
             set={setTo}
           />
         </Field>
       </div>
-      <Field name="调拨商品">
+      <Field name={t("调拨商品")}>
         <Pick
-          label="调拨商品"
+          label={t("调拨商品")}
           list={skuChoices(options)}
           v={sku.skuId}
           set={setSkuId}
         />
       </Field>
-      <Field name={"需求量（" + sku.unit + "）"}>
-        <Num label="需求量" v={qty} set={setQty} />
+      <Field name={t("需求量（{unit}）", { unit: sku.unit })}>
+        <Num label={t("需求量")} v={qty} set={setQty} />
       </Field>
       <Supply sku={sku} warehouseId={fromWarehouseId} qty={qty} />
-      <Actions label="创建调拨单" submit={save} />
+      <Actions label={t("创建调拨单")} submit={save} />
     </>
   );
 }
 
 export function PickingSheet() {
+  const { t } = useI18n();
   const { id, request, can } = useWorkspace();
   const state = useView(
     "operations",
@@ -117,14 +125,14 @@ export function PickingSheet() {
   const [ret, setRet] = useState<ReturnDraft>();
   if (!id)
     return (
-      <Panel title="新建内部调拨">
+      <Panel title={t("新建内部调拨")}>
         <Transfer />
       </Panel>
     );
   const op = state.data;
   if (!op)
     return (
-      <Panel title="作业详情">
+      <Panel title={t("作业详情")}>
         <Loading state={state} detail />
       </Panel>
     );
@@ -153,8 +161,9 @@ export function PickingSheet() {
             : undefined,
         );
         request.setMessage(
-          "已按当前可用量更新预占" +
-            (Object.keys(edits).length ? "，保留已编辑的实绩" : ""),
+          Object.keys(edits).length
+            ? "已按当前可用量更新预占，保留已编辑的实绩"
+            : "已按当前可用量更新预占",
         );
       },
       op.pickingId,
@@ -189,7 +198,7 @@ export function PickingSheet() {
         setReviewed(undefined);
         request.setMessage(
           r.backorderNo
-            ? "验证完成，已创建欠单 " + r.backorderNo
+            ? ["验证完成，已创建欠单 {no}", { no: r.backorderNo }]
             : "验证完成，库存与履约已更新",
         );
       },
@@ -204,36 +213,39 @@ export function PickingSheet() {
   return (
     <Panel
       title={op.no}
-      description={(op.relation === "欠单" ? "欠单 · " : "") + op.kind}
+      description={
+        (op.relation === "欠单" ? t("欠单") + " · " : "") + t(op.kind)
+      }
       dialog={asking || !!detail}
     >
       <div className="between">
         {flow(op.from, op.to)}
-        {status(op.status)}
+        <Status s={op.status} />
       </div>
       <div className="between">
         <span>
-          来源单据　
+          {t("来源单据")}{" "}
           {op.parent ? (
             <Link path={"/operations/" + op.parent.pickingId}>
               {op.parent.no}
             </Link>
           ) : (
-            op.sourceNo || "内部调拨"
+            op.sourceNo || t("内部调拨")
           )}
         </span>
-        {op.kind === "采购退货" && (op.offset ? "冲减已收" : "不冲减已收")}
+        {op.kind === "采购退货" &&
+          (op.offset ? t("冲减已收") : t("不冲减已收"))}
       </div>
       {!done && execute && !isReturn && internal && (
         <Button variant="outline" onClick={check}>
           <RotateCcw />
-          检查可用量并预占
+          {t("检查可用量并预占")}
         </Button>
       )}
       {op.lines.map((line) => {
         const { moveId, unit, skuId, tracking } = line;
         const rows = entries(line, edits),
-          tr = tracks[tracking];
+          tr = t(tracks[tracking]);
         const onHand = op.balances
           .filter((b) => b.skuId === skuId)
           .reduce((n, b) => add(n, b.onHand), "0");
@@ -243,12 +255,12 @@ export function PickingSheet() {
             <div className="between">
               <Product sku={line} />
               <Badge variant="secondary">
-                {line.productKind === "physical" ? "不计库存" : tr}
+                {line.productKind === "physical" ? t("不计库存") : tr}
               </Badge>
             </div>
             <div className="flex flex-wrap gap-5 text-sm">
               <span>
-                {done ? "完成" : "需求"}{" "}
+                {done ? t("完成") : t("需求")}{" "}
                 <b>
                   {done ? line.actual : line.demand} {unit}
                 </b>
@@ -256,14 +268,14 @@ export function PickingSheet() {
               {!done && internal && line.productKind === "stock" && (
                 <>
                   <span>
-                    预占 <b>{line.reserved}</b>
+                    {t("预占")} <b>{line.reserved}</b>
                   </span>
                   <span>
-                    在手 <b>{onHand}</b>
+                    {t("在手")} <b>{onHand}</b>
                   </span>
                   {positive(gap) && (
                     <span className="warn">
-                      缺 {gap} {unit}
+                      {t("缺")} {gap} {unit}
                     </span>
                   )}
                 </>
@@ -275,7 +287,7 @@ export function PickingSheet() {
                 return (
                   <div className="between" key={detailId ?? moveId}>
                     <span>
-                      {d.trackingCode || "实绩"}　{d.qty} {unit}
+                      {d.trackingCode || t("实绩")}　{d.qty} {unit}
                     </span>
                     {done && execute && detailId && positive(d.returnable) && (
                       <Button
@@ -286,7 +298,7 @@ export function PickingSheet() {
                           setRet({ detailId, qty: "", offset: true });
                         }}
                       >
-                        创建退货单
+                        {t("创建退货单")}
                       </Button>
                     )}
                   </div>
@@ -313,7 +325,9 @@ export function PickingSheet() {
                             aria-label={tr}
                             value={d.trackingCode ?? ""}
                             placeholder={
-                              tracking === "lot" ? "填写批号" : "每件一个编号"
+                              tracking === "lot"
+                                ? t("填写批号")
+                                : t("每件一个编号")
                             }
                             onChange={(e) =>
                               patch({ trackingCode: e.target.value })
@@ -324,14 +338,14 @@ export function PickingSheet() {
                       <Field
                         name={
                           op.kind === "收货"
-                            ? "实收量"
+                            ? t("实收量")
                             : op.kind === "发货"
-                              ? "实发量"
-                              : "实际数量"
+                              ? t("实发量")
+                              : t("实际数量")
                         }
                       >
                         <Num
-                          label="实际数量"
+                          label={t("实际数量")}
                           v={d.qty}
                           set={(qty) => patch({ qty })}
                         />
@@ -340,7 +354,7 @@ export function PickingSheet() {
                         <Button
                           variant="ghost"
                           size="icon"
-                          title="移除明细"
+                          title={t("移除明细")}
                           onClick={() =>
                             change(
                               moveId,
@@ -370,17 +384,17 @@ export function PickingSheet() {
                     }
                   >
                     <Plus />
-                    添加{tr}明细
+                    {t("添加{tracking}明细", { tracking: tr })}
                   </Button>
                 )}
               </>
             )}
             {done && edits[moveId] && stale && (
               <Notice kind="warn">
-                作业已由其他人完成。原输入{" "}
+                {t("作业已由其他人完成。原输入")}{" "}
                 {edits[moveId]
                   .map((e) => [e.trackingCode, e.qty || "0", unit].join(" "))
-                  .join("、")}
+                  .join(t("、"))}
               </Notice>
             )}
           </section>
@@ -389,20 +403,25 @@ export function PickingSheet() {
       {!done &&
         warnings.map(({ name, after, unit }, i) => (
           <Notice key={i} kind="warn">
-            {name} 实发超过在手量，验证后{op.from}该商品结存为 {after} {unit}。
+            {t(
+              "{name} 实发超过在手量，验证后{from}该商品结存为 {after} {unit}。",
+              { name, from: op.from, after, unit },
+            )}
           </Notice>
         ))}
-      {op.children.map((t) => (
-        <div className="between" key={t.pickingId}>
-          <Link path={"/operations/" + t.pickingId}>
-            {(t.relation === "欠单" ? "欠单" : t.kind) + " · " + t.no}
+      {op.children.map((job) => (
+        <div className="between" key={job.pickingId}>
+          <Link path={"/operations/" + job.pickingId}>
+            {(job.relation === "欠单" ? t("欠单") : t(job.kind)) +
+              " · " +
+              job.no}
           </Link>
-          {status(t.status)}
+          <Status s={job.status} />
         </div>
       ))}
       {stale && !done && (
         <Notice kind="warn">
-          作业或库存底数已变化。已保留原输入，请核对最新预占和在手量。
+          {t("作业或库存底数已变化。已保留原输入，请核对最新预占和在手量。")}{" "}
           <Button
             variant="outline"
             onClick={() => {
@@ -411,13 +430,13 @@ export function PickingSheet() {
               request.clear();
             }}
           >
-            已核对最新数据
+            {t("已核对最新数据")}
           </Button>
         </Notice>
       )}
       {!done && execute && (
         <Actions
-          label={"验证" + (isReturn ? "退货" : op.kind)}
+          label={t("验证{kind}", { kind: t(isReturn ? "退货" : op.kind) })}
           disabled={stale}
           submit={() => submit()}
         />

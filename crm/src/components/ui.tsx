@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n.js";
 import React, { useEffect } from "react";
 import { AlertCircle, Lock, Search, X } from "lucide-react";
 
@@ -127,21 +128,31 @@ export function EmptyState({
   );
 }
 
-export function DeniedState({ message = "您当前的角色无权访问此模块" }: { message?: string }) {
-  return <EmptyState title="无权访问" description={message} icon={Lock} />;
+export function DeniedState({ message }: { message?: string }) {
+  const { t } = useI18n();
+  return (
+    <EmptyState
+      title={t("无权访问")}
+      description={message ?? t("您当前的角色无权访问此模块")}
+      icon={Lock}
+    />
+  );
 }
+
+export type ToastText = string | ((translate: ReturnType<typeof useI18n>["t"]) => string);
 
 export function Toast({
   toast,
   onDismiss,
 }: {
-  toast: { type: "success" | "error"; text: string } | null;
+  toast: { type: "success" | "error"; text: ToastText } | null;
   onDismiss: () => void;
 }) {
+  const { t } = useI18n();
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(onDismiss, 3600);
-    return () => clearTimeout(t);
+    const timer = setTimeout(onDismiss, 3600);
+    return () => clearTimeout(timer);
   }, [toast, onDismiss]);
 
   if (!toast) return null;
@@ -152,10 +163,10 @@ export function Toast({
           toast.type === "error" ? "bg-rose-600 text-white" : "bg-stone-900 text-white"
         }`}
       >
-        <span>{toast.text}</span>
+        <span>{typeof toast.text === "string" ? t(toast.text) : toast.text(t)}</span>
         <button
           type="button"
-          aria-label="关闭提示"
+          aria-label={t("关闭提示")}
           onClick={onDismiss}
           className="opacity-70 hover:opacity-100"
         >

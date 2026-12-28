@@ -2,21 +2,21 @@
 
 ## 独立应用与版本依据
 
-[01 的应用边界](01-concept.md)只需要一个单公司 Arcubase 根应用和一个 React 网页。工程根为仓库的 `packages/app-templates/erp/`，下文相对路径均从该目录起算。[独立包清单](../../package.json)、[锁文件](../../package-lock.json)、[后端配置](../../arcubase/arcubase.config.ts)与[生成引用](../../arcubase/_generated/api.ts)均在该目录中。环境绑定与用户凭据不随模板分发。
+[01 的应用边界](01-concept.md)只需要一个单公司 Arcubase 根应用和一个 React 网页。工程根为 `arcubase-app-templates/erp/`，下文相对路径均从该目录起算。[独立包清单](../../package.json)、[锁文件](../../package-lock.json)、[后端配置](../../arcubase/arcubase.config.ts)与[生成引用](../../arcubase/_generated/api.ts)均在该目录中。环境绑定与用户凭据不随模板分发。
 
-参照 [CRM 清单](../../../crm/package.json)、[后端目录配置](../../../crm/arcubase.json)、[组合配置](../../../crm/arcubase/arcubase.config.ts)、[根表](../../../crm/arcubase/schema.ts)和 [Vite 配置](../../../crm/vite.config.ts)。采用私有 ES 模块包 `@arcubase-templates/erp`、npm 独立安装与自身 `package-lock.json`。所有依赖使用 npm 注册表语义化版本，不依赖仓库工作区、相对路径、本地压缩包或相邻模板的安装目录。首次实现用 npm install 生成锁文件，后续干净环境用 npm ci。不得复制 CRM 业务表、角色、标签、客户移交审批或首次访问自授管理权逻辑。
+参照 [CRM 清单](../../../crm/package.json)、[后端目录配置](../../../crm/arcubase.json)、[组合配置](../../../crm/arcubase/arcubase.config.ts)、[根表](../../../crm/arcubase/schema.ts)和 [Vite 配置](../../../crm/vite.config.ts)。采用私有 ES 模块包 `@arcubase-templates/erp`、npm 独立安装与自身 `package-lock.json`。按[安装说明](../../README.md#local-demo)使用 Node.js 24 和 npm ci。[项目级 npm 配置](../../.npmrc)将 @arcubase-packages 指向公开 npm 注册表，[清单](../../package.json)使用 latest 标签，[锁文件](../../package-lock.json)记录安装版本。不得复制 CRM 业务表、角色、标签、客户移交审批或首次访问自授管理权逻辑。
 
-**版本核对。** 2026-12-28 读取 CRM 清单及其安装目录的 `arcubase/AGENTS.md`、`docs/what-to-use-when.md` 和 `docs/index.md`。CRM 声明 0.1.28，本机该目录实装 0.1.22，低于五个后端组件的对等依赖要求。以 [npm 的 arcubase 0.1.28 发布包](https://registry.npmjs.org/arcubase/-/arcubase-0.1.28.tgz)中的上述文件、README 和 docs 下 schema、database、functions、components、auth、auth-service、react、quickstart 为接口依据。逐个核对下表 Arcubase 包的本仓清单及 npm 同版元数据，五个后端包都要求 arcubase ^0.1.23。选 Node.js 24，满足该发布包的引擎要求。[独立包锁文件](../../package-lock.json)在 Node.js 24.22.3、npm 11.19.1 的干净目录中通过 `npm ci` 和 `npm ls --depth=0`。依据 [07 的请求摘要与重放规则](07-arcubase-actions.md)，[后端请求校验](../../arcubase/lib/idempotency.ts)使用 @noble/hashes 2.5.1。仅[独立登录的并发验证](../../test/e2e/recovery.mjs)直接使用开发依赖 axios 1.23.0，以匹配已登记的本机应用来源。
+[Arcubase 0.1.28](https://www.npmjs.com/package/arcubase/v/0.1.28) 提供根应用运行时和命令行。依据 [07 的请求摘要与重放规则](07-arcubase-actions.md)，[后端请求校验](../../arcubase/lib/idempotency.ts)使用 @noble/hashes 2.5.1。仅[独立登录的并发验证](../../test/e2e/recovery.mjs)直接使用开发依赖 axios 1.23.0，以匹配已登记的本机应用来源。
 
 | npm 依赖与版本 | 安装位置、运行职责及依据 |
 | --- | --- |
 | `arcubase` 0.1.28 | 根应用函数注册、参数校验、React 客户端、命令行和类型生成，版本跟随 CRM 清单 |
-| [@arcubase-packages/organization](../../../../components/organization/package.json) 0.1.3 | 实例 organization 用 members.by_identity 绑定应用身份，成员离职立即失去业务访问 |
-| [@arcubase-packages/permissions](../../../../components/permissions/package.json) 0.1.3 | 实例 permissions 用 memberRoles.by_member、roles.by_key 和 rolePermissions.by_role_permission 提供岗位与权限范围，ERP 负责记录及字段检查 |
-| [@arcubase-packages/workflow](../../../../components/workflow/package.json) 0.1.3 | 实例 purchaseWorkflow 管理采购流程定义、流程状态和 tasks.by_inbox 待办，根应用掌握订单金额和派单规则 |
-| [@arcubase-packages/idempotency](../../../../components/idempotency/package.json) 0.2.2 | 实例 idempotency 用 by_scope_operation_key 保存同次提交回执，参数一致性由 07 的根函数判断 |
-| [@arcubase-packages/auditlog](../../../../components/auditlog/package.json) 0.1.3 | 实例 auditlog 追加事件和关联目标，按 by_request、by_target 核查，不直接向浏览器开放 |
-| [@arcubase-packages/auth-react](../../../../frontend-components/auth-react/package.json) 0.1.6、[@arcubase-packages/auth-service-ts](../../../../sdks/auth-service-ts/package.json) 0.1.5 | 前端登录与会话桥接，后者由网页直接创建客户端，显式列依赖。前者兼容 React 与 React DOM ^19.0.0、arcubase ^0.1.17 |
+| [@arcubase-packages/organization](https://www.npmjs.com/package/@arcubase-packages/organization) latest | 实例 organization 用 members.by_identity 绑定应用身份，成员离职立即失去业务访问 |
+| [@arcubase-packages/permissions](https://www.npmjs.com/package/@arcubase-packages/permissions) latest | 实例 permissions 用 memberRoles.by_member、roles.by_key 和 rolePermissions.by_role_permission 提供岗位与权限范围，ERP 负责记录及字段检查 |
+| [@arcubase-packages/workflow](https://www.npmjs.com/package/@arcubase-packages/workflow) latest | 实例 purchaseWorkflow 管理采购流程定义、流程状态和 tasks.by_inbox 待办，根应用掌握订单金额和派单规则 |
+| [@arcubase-packages/idempotency](https://www.npmjs.com/package/@arcubase-packages/idempotency) latest | 实例 idempotency 用 by_scope_operation_key 保存同次提交回执，参数一致性由 07 的根函数判断 |
+| [@arcubase-packages/auditlog](https://www.npmjs.com/package/@arcubase-packages/auditlog) latest | 实例 auditlog 追加事件和关联目标，按 by_request、by_target 核查，不直接向浏览器开放 |
+| [@arcubase-packages/auth-react](https://www.npmjs.com/package/@arcubase-packages/auth-react) latest、[@arcubase-packages/auth-service-ts](https://www.npmjs.com/package/@arcubase-packages/auth-service-ts) latest | 前端登录与会话桥接，后者由网页直接创建客户端，显式列依赖。前者兼容 React 与 React DOM ^19.0.0、arcubase ^0.1.17 |
 
 五个后端包按 `@arcubase-packages/包名/arcubase.config.js` 的默认导出，在 `arcubase/arcubase.config.ts` 通过 `defineApp`、`app.use` 分别挂载上表实例。实例名决定数据归属，不能靠改名迁移。按 [CRM 授权实现](../../../crm/arcubase/lib/authz.ts)与[工作流适配](../../../crm/arcubase/lib/transferWorkflow.ts)的边界，根应用持有业务表和授权职责，向组件传已核实的标识，不传访问令牌。工作流通过根应用处理器连接岗位检查，组件间不直读对方表。审批不复用 CRM 的直属上级规则。
 
@@ -46,7 +46,7 @@
 ## 登录、类型生成与网页实现
 
 1. 对照 [CRM 浏览器客户端](../../../crm/src/lib/clients.ts)、[React 入口](../../../crm/src/main.tsx)、[登录保护](../../../crm/src/components/AuthGate.tsx) 和[根应用身份配置](../../../crm/arcubase/auth.config.ts)。在 React 树外创建一份 `createServiceClient` 和一份启用 expectAuth 的 `ArcubaseReactClient`，由 `@arcubase-packages/auth-react/arcubase` 的 ServiceProvider 桥接。AuthConfig 使用 zhCN，开发用 Password。保留原工作区页首，演示切岗和重置不进入生产。
-2. 依 [Arcubase 登录组件说明](../../../../frontend-components/auth-react/README.md)，从 src/index.css 将 `../node_modules/@arcubase-packages/auth-react/dist` 纳入 Tailwind 的 @source。默认访问和刷新凭据按签发方及客户端隔离在浏览器 localStorage，同源脚本可读，限制执行来源。业务身份令牌只在内存中。检查安全上下文、Web Locks、BroadcastChannel 和存储可用性。存储失败给出可见错误，断网或认证端 503 时等待恢复再验证，退出或换号清除各页签旧数据并关闭旧业务客户端。
+2. 依 [Arcubase 登录组件说明](https://www.npmjs.com/package/@arcubase-packages/auth-react)，从 src/index.css 将 `../node_modules/@arcubase-packages/auth-react/dist` 纳入 Tailwind 的 @source。默认访问和刷新凭据按签发方及客户端隔离在浏览器 localStorage，同源脚本可读，限制执行来源。业务身份令牌只在内存中。检查安全上下文、Web Locks、BroadcastChannel 和存储可用性。存储失败给出可见错误，断网或认证端 503 时等待恢复再验证，退出或换号清除各页签旧数据并关闭旧业务客户端。
 3. 每次改根表、实例、参数、返回值或可见性后，从 ERP 包根运行 `npm run codegen`（`npx arcubase codegen` 的本地脚本等价入口）。检查生成的 server、dataModel 与 api 差异。后端从生成的 server 注册函数，从 api 取 components 或 internal，网页只导入公开 api 与必要类型，不复制 CRM 绑定、不手写路径字符串替代函数引用。运行后端构建再生成一次，确认无漂移，先查后端类型再接入消费者，最后双端类型检查和集成复测。
 4. React 的 useArcubaseAuth 未核验前受保护查询传 `"skip"`。useQuery 先取 api.session.me，再只按获准视图类别订阅 api.session.watch，筛选和详情标识仅交给有审计的业务读取。初次 undefined 显示骨架，授权变化清理受限状态。07 的 M读 用 useMutation 发起带访问审计的读取，按身份、视图、筛选与版本丢弃晚到结果。异常边界处理订阅异常，按钮事件处理提交失败，未知结果先调 api.requests.lookup。空集区分暂无数据与无匹配，清筛选可恢复；版本冲突同时保留原输入和最新值。
 5. 对照 [06 视觉与状态](06-style-and-prototype.md#视觉与状态)。仓库作业使用 MetricTray 排列状态筛选按钮，Badge 同时显示状态颜色与文字。Input、NativeSelect、Button、Table 组合筛选与行编辑，Sheet 最大宽 540 像素，Dialog 处理欠单、退货及盘点，Checkbox 处理采购冲减，Alert 持续显示错误，Empty 提供恢复入口。Skeleton 显示加载状态。详情支持 Esc 关闭并将焦点恢复到触发记录。

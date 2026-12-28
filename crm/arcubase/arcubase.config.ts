@@ -8,7 +8,6 @@ const app = defineApp();
 app.use(organization, { name: "organization" });
 app.use(permissions, { name: "permissions" });
 app.use(workflow, { name: "transferWorkflow" });
-app.use(tags, { name: "leadTags" });
-app.use(tags, { name: "customerTags" });
+app.use(tags, { name: "tags" });
 
 export default app;

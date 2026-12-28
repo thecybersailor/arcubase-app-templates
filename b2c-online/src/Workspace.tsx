@@ -1,3 +1,29 @@
+import { MerchantInbox } from "./MerchantInbox";
+import { TrackingQueue } from "./TrackingQueue";
+import { useCommerceCall } from "./commerceCall";
+import { Benefits } from "./Benefits";
+import { Aftercare } from "./Aftercare";
+import { Care } from "./Care";
+import { Banners } from "./Banners";
+import {
+  Star,
+  ReceiptText,
+  Gift,
+  PanelsTopLeft,
+  ClipboardCheck,
+} from "lucide-react";
+import { Tags } from "./Tags";
+import { Imports } from "./Imports";
+import { Integrations } from "./Integrations";
+import { FileInput, Plug, History } from "lucide-react";
+import { Audit } from "./Audit";
+import { getFunctionName } from "arcubase/server";
+import { AccessSettings } from "./Settings";
+import { ContentDetail } from "./SharedContent";
+import { UserMenu } from "./components/UserMenu.js";
+import type { ServiceClient } from "@arcubase-packages/auth-service-ts";
+import { Dialog } from "radix-ui";
+import { McpConnect } from "./components/McpConnect";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,7 +49,7 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@/components/ui/native-select";
-import { useI18n, LanguageSwitch } from "./i18n";
+import { useI18n } from "./i18n";
 import { useEffect, useState, useRef } from "react";
 import {
   Wallet,
@@ -36,12 +62,11 @@ import {
   ChartNoAxesCombined,
   Store,
   Settings,
-  LogOut,
-  Menu,
+  ChevronRight,
+  Bot,
   Search,
   MessagesSquare,
   PanelLeft,
-  Layers,
   CalendarDays,
   Plus,
   Folder,
@@ -83,17 +108,27 @@ const menu = [
   ["Home", House],
   ["Orders", ShoppingBag],
   ["Returns", Undo2, "Orders"],
+  ["Aftercare", ClipboardCheck, "Orders"],
+  ["Invoices", ReceiptText, "Orders"],
   ["Products", Tag],
   ["Collections", Folder, "Products"],
   ["Inventory", Package, "Products"],
+  ["Reviews", Star, "Products"],
   ["Customers", Users],
   ["Discounts", BadgePercent],
+  ["Benefits", Gift],
   ["Content", Files],
   ["Finance", Wallet],
   ["Analytics", ChartNoAxesCombined],
   ["Support", MessagesSquare],
+  ["Tags", Tag],
+  ["Imports", FileInput],
+  ["Audit log", History],
+  ["Integrations", Plug],
   ["Online Store", Store],
+  ["Banners", PanelsTopLeft, "Online Store"],
   ["Settings", Settings],
+  ["MCP", Bot],
 ] as const;
 type Page = (typeof menu)[number][0];
 const warehouse = new Set<Page>(["Home", "Orders", "Products", "Inventory"]);
@@ -104,23 +139,30 @@ function decode(segment: string) {
     return "";
   }
 }
-export function Workspace(session: Session) {
+export function Workspace({
+  authClient,
+  ...session
+}: Session & { authClient?: ServiceClient }) {
   const { t, locale } = useI18n();
   const { data, leave } = session;
   const manager = data.role === "manager";
   const shop = data.shops[0];
-  const pages = menu.filter(([name]) => manager || warehouse.has(name));
+  const pages = menu.filter(([name]) =>
+    name === "MCP" ? !!authClient : manager || warehouse.has(name),
+  );
+  const account = authClient?.getSession()?.user;
+  const member =
+    account?.username || account?.email || account?.id || t("Local demo");
+  const label = (name: string) =>
+    name === "MCP" ? t("MCP & Agents") : t(name);
 
   const { hash, requestLeave, pending, cancelLeave } = useWorkspaceHash();
   const [name, rawId, ...extra] = hash.slice(1).split("?")[0].split("/");
   const page = pages.find(([p]) => p === decode(name || "Home"))?.[0];
   const id = rawId == null ? undefined : decode(rawId);
-  const parent =
-    page === "Returns"
-      ? "Orders"
-      : page === "Inventory" || page === "Collections"
-        ? "Products"
-        : page;
+  const parent = menu.find(([key]) => key === page)?.[2] ?? page;
+  const call = useCommerceCall(session);
+  const merchantTools = { call, zh: locale === "zh-CN" };
   const [localPanel, setLocalPanel] = useState<Panel | null>(null);
   const customer = page === "Customers" && queryParam("customer");
   const ticket = page === "Support" && queryParam("ticket");
@@ -140,15 +182,8 @@ export function Workspace(session: Session) {
   const [search, setSearch] = useState("");
   const drafts = useRef(new Map<string, { body: string; visible: boolean }>());
   const input = useRef<HTMLInputElement>(null);
-  const toggle = useRef<HTMLButtonElement>(null);
   const [notice, notify] = useState("");
   const days = queryParam("days") === "30" ? 30 : 7;
-  function focusSearch() {
-    if (window.matchMedia("(max-width: 760px)").matches) setDrawer(true);
-    else collapse(false);
-    if (input.current?.offsetWidth) return input.current.focus();
-    requestAnimationFrame(() => input.current?.focus());
-  }
   useEffect(() => {
     function keyboard(e: KeyboardEvent) {
       if (
@@ -159,13 +194,10 @@ export function Workspace(session: Session) {
         return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        focusSearch();
-      } else if (e.key === "Escape" && drawer) {
-        setDrawer(false);
-        toggle.current?.focus();
+        input.current?.focus();
       }
     }
-    const screen = window.matchMedia("(max-width: 760px)");
+    const screen = window.matchMedia("(max-width: 767px)");
     function resetDrawer() {
       setDrawer(false);
       setSearch("");
@@ -176,7 +208,7 @@ export function Workspace(session: Session) {
       screen.removeEventListener("change", resetDrawer);
       window.removeEventListener("keydown", keyboard);
     };
-  }, [drawer]);
+  }, []);
   useEffect(() => {
     setDrawer(false);
     setSearch("");
@@ -196,14 +228,16 @@ export function Workspace(session: Session) {
         </AlertDescription>
       </Alert>
     );
-  const currency = new Intl.NumberFormat(locale, {
-    style: "currency",
-    currency: shop.currency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  const money = (v: bigint) =>
-    currency
+  const currency = (currencyCode: string) =>
+    new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency: currencyCode,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  const shopCurrency = currency(shop.currency);
+  const money = (v: bigint, currencyCode = shop.currency) =>
+    (currencyCode === shop.currency ? shopCurrency : currency(currencyCode))
       .formatToParts(v < 0n ? -(-v / 100n) || -0 : v / 100n)
       .map((part) =>
         part.type === "fraction"
@@ -216,7 +250,15 @@ export function Workspace(session: Session) {
     open,
     money,
     run: async (ref, args) => {
+      const method = getFunctionName(ref);
       const result = await session.run(ref, args);
+      if (
+        method === "care:markRead" ||
+        method === "imports:step" ||
+        method === "admin:prepareMedia" ||
+        method === "admin:uploadedMedia"
+      )
+        return result;
       if (
         !(
           result &&
@@ -225,7 +267,11 @@ export function Workspace(session: Session) {
           result.status === "failed"
         )
       )
-        notify("Changes saved");
+        notify(
+          method === "payments:lookup"
+            ? "Gateway query requested"
+            : "Changes saved",
+        );
       return result;
     },
   };
@@ -235,15 +281,17 @@ export function Workspace(session: Session) {
   ).length;
   const dashboard = page === "Home" || page === "Analytics";
   const add =
-    page === "Products" || page === "Home"
-      ? "product"
-      : page === "Collections"
-        ? "collection"
-        : page === "Inventory"
-          ? "location"
-          : page === "Discounts"
-            ? "discount"
-            : null;
+    page === "Content"
+      ? "shared content"
+      : page === "Products" || page === "Home"
+        ? "product"
+        : page === "Collections"
+          ? "collection"
+          : page === "Inventory"
+            ? "location"
+            : page === "Discounts"
+              ? "discount"
+              : null;
 
   const term = search.trim().toLowerCase();
   const results = !term
@@ -265,13 +313,32 @@ export function Workspace(session: Session) {
           const variants = data.productVariants.filter(
             (v) => v.productId === p._id,
           );
-          return variants.length && !p.title.toLowerCase().includes(term)
+          const metadata = [
+            p.details?.brand,
+            p.details?.productType,
+            p.details?.category,
+            ...(p.details?.tags ?? []),
+          ]
+            .filter(Boolean)
+            .join(" · ");
+          return variants.length &&
+            ![p.title, metadata].some((text) =>
+              text.toLowerCase().includes(term),
+            )
             ? variants.map((v) => ({
-                label: p.title + " · " + v.sku,
+                label: [p.title, v.sku, v.barcode].filter(Boolean).join(" · "),
                 type: "Product",
                 href: productHref(p._id, v._id),
               }))
-            : [{ label: p.title, type: "Product", href: productHref(p._id) }];
+            : [
+                {
+                  label: metadata.toLowerCase().includes(term)
+                    ? [p.title, metadata].filter(Boolean).join(" · ")
+                    : p.title,
+                  type: "Product",
+                  href: productHref(p._id),
+                },
+              ];
         }),
         ...(manager
           ? data.customers.map((c) => ({
@@ -284,176 +351,53 @@ export function Workspace(session: Session) {
         .filter(
           (r) =>
             r.label.toLowerCase().includes(term) ||
-            (r.type === "Page" && t(r.label).toLowerCase().includes(term)),
+            (r.type === "Page" && label(r.label).toLowerCase().includes(term)),
         )
         .slice(0, 9);
-  const Icon = menu.find(([name]) => name === page)?.[1] ?? Layers;
   const invalid =
     !page ||
     extra.length ||
     (id !== undefined &&
       (!id ||
-        !["Collections", "Discounts", "Products", "Orders"].includes(page) ||
+        !["Collections", "Discounts", "Products", "Orders", "Content"].includes(
+          page,
+        ) ||
         (page === "Products" && id === "new" && !manager)));
   function dismiss() {
     setSearch("");
     setDrawer(false);
   }
-  return (
-    <div
-      className={
-        "merchant-shell" +
-        (collapsed ? " minimized" : "") +
-        (drawer ? " expanded" : "")
-      }
-    >
-      <div className="mobile-nav">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          ref={toggle}
-          aria-label={t("Toggle menu")}
-          aria-expanded={drawer}
-          onClick={() => setDrawer(!drawer)}
-        >
-          <Menu />
-        </Button>
-        <span>{shop.name}</span>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label={t("Open search")}
-          onClick={focusSearch}
-        >
-          <Search />
-        </Button>
+  const sidebar = (
+    <>
+      <div className="ws-brand identity">
+        <span>
+          <Store size={18} />
+        </span>
+        <div>
+          <strong title={shop.name}>{shop.name}</strong>
+          <small>{t("Merchant workspace")}</small>
+        </div>
       </div>
-      {drawer && (
-        <Button
-          type="button"
-          variant="ghost"
-          className="menu-shade"
-          aria-label={t("Dismiss menu")}
-          onClick={dismiss}
-        />
-      )}
-      <nav className="sidebar" aria-label={t("Store navigation")}>
-        <div className="sidebar-brand">
-          <Layers />
-          <b>Arcubase</b>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="desktop-toggle"
-            aria-label={t(collapsed ? "Expand sidebar" : "Collapse sidebar")}
-            onClick={() => collapse(!collapsed)}
-          >
-            <PanelLeft />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="drawer-close"
-            aria-label={t("Close menu")}
-            onClick={dismiss}
-          >
-            <X />
-          </Button>
-        </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="mini-search"
-          aria-label={t("Open search")}
-          onClick={focusSearch}
-        >
-          <Search />
-        </Button>
-        <div
-          className="finder"
-          onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget)) setSearch("");
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape" && search) {
-              e.stopPropagation();
-              setSearch("");
-              input.current?.focus();
-              return;
-            }
-            if (!results.length || e.nativeEvent.isComposing) return;
-            const links = [...e.currentTarget.querySelectorAll("a")];
-            const index = links.findIndex((a) => a === e.target);
-            if (e.key === "Enter" && index < 0) links[0]?.click();
-            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-              e.preventDefault();
-              const next =
-                e.key === "ArrowDown"
-                  ? (index + 1) % links.length
-                  : index < 0
-                    ? links.length - 1
-                    : index - 1;
-              (links[next] ?? input.current)?.focus();
-            }
-          }}
-        >
-          <InputGroup className="border-transparent bg-[#1e1e1e]">
-            <InputGroupInput
-              className="text-white placeholder:text-neutral-300"
-              type="search"
-              ref={input}
-              aria-label={t("Search store")}
-              placeholder={t("Search")}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <InputGroupAddon className="text-neutral-400">
-              <Search />
-            </InputGroupAddon>
-            {!search && (
-              <InputGroupAddon align="inline-end">
-                <Kbd className="bg-white/10 text-neutral-300">⌘ K</Kbd>
-              </InputGroupAddon>
-            )}
-          </InputGroup>
-          {search.trim() && (
-            <div className="search-results">
-              {results.length ? (
-                results.map((r) => (
-                  <a key={r.href} href={r.href} onClick={dismiss}>
-                    <span>{r.type === "Page" ? t(r.label) : r.label}</span>
-                    <small>{t(r.type)}</small>
-                  </a>
-                ))
-              ) : (
-                <p>{t("No matching records")}</p>
-              )}
-            </div>
-          )}
-        </div>
-        <div className="menu-pages">
+      <nav aria-label={t("Store navigation")}>
+        <div className="ws-scroll ws-group">
+          <p>{t("Business management")}</p>
           {pages.map(([name, Item, group]) => {
-            if (group && parent !== group) return null;
+            if (
+              name === "Settings" ||
+              name === "MCP" ||
+              (group && parent !== group)
+            )
+              return null;
             return (
-              <div
-                key={name}
-                className={name === "Settings" ? "settings-nav" : ""}
-              >
-                {name === "Online Store" && <h4>{t("Sales channels")}</h4>}
+              <div key={name} className={group ? "ws-sub" : undefined}>
+                {name === "Online Store" && <p>{t("Sales channels")}</p>}
                 <a
                   href={"#" + encodeURIComponent(name)}
                   aria-label={t(name)}
-                  title={t(name)}
-                  className={group ? "subpage" : ""}
                   aria-current={page === name ? "page" : undefined}
                   onClick={dismiss}
                 >
-                  <Item />
+                  {!group && <Item />}
                   <span>{t(name)}</span>
                   {name === "Orders" && ready > 0 && (
                     <small aria-hidden>{ready}</small>
@@ -463,171 +407,338 @@ export function Workspace(session: Session) {
             );
           })}
         </div>
-        <LanguageSwitch />
-        <div className="identity">
-          <b title={shop.name}>{shop.name.slice(0, 2).toUpperCase()}</b>
-          <span>
-            {shop.name}
-            {!leave && <small>{t("Local demo")}</small>}
-          </span>
-          {leave && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={t("Sign out")}
-              onClick={() => {
-                requestLeave(leave);
-              }}
-            >
-              <LogOut />
-            </Button>
+        <div className="ws-group ws-settings">
+          {pages.map(
+            ([name, Item]) =>
+              (name === "Settings" || name === "MCP") && (
+                <a
+                  key={name}
+                  href={"#" + name}
+                  aria-current={page === name ? "page" : undefined}
+                  onClick={dismiss}
+                >
+                  <Item />
+                  <span>{label(name)}</span>
+                </a>
+              ),
           )}
         </div>
       </nav>
-      <main className="workspace" key={hash.split("?")[0]} inert={drawer}>
-        {invalid ? (
-          <div>
-            <h1>{t("Page unavailable")}</h1>
-            <a className="link" href={"#" + encodeURIComponent(page ?? "Home")}>
-              {t("Back to {page}", { page: t(page ?? "Home") })}
-            </a>
-          </div>
-        ) : page === "Products" && id ? (
-          id === "new" ? (
-            <NewProduct {...context} />
-          ) : (
-            <ProductDetail
-              {...context}
-              id={id}
-              variantId={queryParam("variant") || undefined}
-            />
-          )
-        ) : (page === "Collections" || page === "Discounts") && id ? (
-          <CatalogPage {...context} page={page} id={id} />
-        ) : page === "Orders" && id ? (
-          <OrderDetail {...context} id={id} />
-        ) : (
-          <>
-            <div className="page-title">
-              <h1>
-                <Icon />
-                {t(page!)}
-              </h1>
-              {dashboard && (
-                <Field className="period">
-                  <FieldLabel className="sr-only" htmlFor="dashboard-days">
-                    {t("Date range")}
-                  </FieldLabel>
-                  <CalendarDays aria-hidden />
-                  <NativeSelect
-                    id="dashboard-days"
-                    className="pl-[34px] font-medium"
-                    value={days}
-                    onChange={(e) =>
-                      setParam(
-                        "days",
-                        e.target.value === "7" ? "" : e.target.value,
-                      )
-                    }
+      <div className="merchant-profile">
+        <UserMenu
+          user={member}
+          role={t(manager ? "Store manager" : "Fulfillment staff")}
+          onLogout={
+            leave
+              ? () => {
+                  dismiss();
+                  requestLeave(leave);
+                }
+              : undefined
+          }
+        />
+        <MerchantInbox {...context} dismiss={dismiss} />
+      </div>
+    </>
+  );
+  const section =
+    page === "Online Store"
+      ? "Sales channels"
+      : page === "Settings" || page === "MCP"
+        ? ""
+        : parent === page
+          ? "Business management"
+          : parent;
+  return (
+    <div className="ws-shell merchant-shell" data-collapsed={collapsed}>
+      <aside className="ws-side">{sidebar}</aside>
+      <div className="ws-inset">
+        <header className="ws-top">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="ws-desktop"
+            aria-expanded={!collapsed}
+            aria-label={t(collapsed ? "Expand sidebar" : "Collapse sidebar")}
+            onClick={() => collapse(!collapsed)}
+          >
+            <PanelLeft />
+          </Button>
+          <div className="mobile-nav">
+            <Dialog.Root open={drawer} onOpenChange={setDrawer}>
+              <Dialog.Trigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t("Toggle menu")}
+                >
+                  <PanelLeft />
+                </Button>
+              </Dialog.Trigger>
+              <Dialog.Portal>
+                <Dialog.Overlay className="ws-overlay" />
+                <Dialog.Content
+                  className="ws-side ws-drawer"
+                  aria-describedby={undefined}
+                >
+                  <Dialog.Title className="sr-only">
+                    {t("Store navigation")}
+                  </Dialog.Title>
+                  <Dialog.Close
+                    className="ws-close"
+                    aria-label={t("Close menu")}
                   >
-                    <NativeSelectOption value={7}>
-                      {t("Last {count} days", { count: 7 })}
-                    </NativeSelectOption>
-                    <NativeSelectOption value={30}>
-                      {t("Last {count} days", { count: 30 })}
-                    </NativeSelectOption>
-                  </NativeSelect>
-                </Field>
+                    <X size={16} />
+                  </Dialog.Close>
+                  {sidebar}
+                </Dialog.Content>
+              </Dialog.Portal>
+            </Dialog.Root>
+          </div>
+          <div className="ws-crumb">
+            {section && (
+              <>
+                <span>{t(section)}</span>
+                <ChevronRight size={13} />
+              </>
+            )}
+            <strong>{invalid ? t("Page unavailable") : label(page!)}</strong>
+          </div>
+          <div
+            className="finder"
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget)) setSearch("");
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && search) {
+                e.stopPropagation();
+                setSearch("");
+                input.current?.focus();
+                return;
+              }
+              if (!results.length || e.nativeEvent.isComposing) return;
+              const links = [...e.currentTarget.querySelectorAll("a")];
+              const index = links.findIndex((a) => a === e.target);
+              if (e.key === "Enter" && index < 0) links[0]?.click();
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                const next =
+                  e.key === "ArrowDown"
+                    ? (index + 1) % links.length
+                    : index < 0
+                      ? links.length - 1
+                      : index - 1;
+                (links[next] ?? input.current)?.focus();
+              }
+            }}
+          >
+            <InputGroup className="bg-white shadow-none">
+              <InputGroupInput
+                type="search"
+                ref={input}
+                aria-label={t("Search store")}
+                placeholder={t("Search")}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <InputGroupAddon className="text-neutral-400">
+                <Search />
+              </InputGroupAddon>
+              {!search && (
+                <InputGroupAddon align="inline-end">
+                  <Kbd className="bg-stone-100 text-stone-500">⌘ K</Kbd>
+                </InputGroupAddon>
               )}
-
-              {manager &&
-                add &&
-                (add !== "location" ? (
-                  <Button asChild>
-                    <a
-                      href={
-                        add === "product"
-                          ? "#Products/new"
-                          : "#" + page + "/new"
+            </InputGroup>
+            {search.trim() && (
+              <div className="search-results">
+                {results.length ? (
+                  results.map((r) => (
+                    <a key={r.href} href={r.href} onClick={dismiss}>
+                      <span>
+                        {r.type === "Page" ? label(r.label) : r.label}
+                      </span>
+                      <small>{t(r.type)}</small>
+                    </a>
+                  ))
+                ) : (
+                  <p>{t("No matching records")}</p>
+                )}
+              </div>
+            )}
+          </div>
+        </header>
+        <main
+          className="ws-page workspace"
+          key={hash.split("?")[0]}
+          inert={drawer}
+        >
+          {invalid ? (
+            <div>
+              <h1>{t("Page unavailable")}</h1>
+              <a
+                className="link"
+                href={"#" + encodeURIComponent(page ?? "Home")}
+              >
+                {t("Back to {page}", { page: t(page ?? "Home") })}
+              </a>
+            </div>
+          ) : page === "MCP" ? (
+            authClient && <McpConnect authClient={authClient} member={member} />
+          ) : page === "Content" && id ? (
+            <ContentDetail {...context} id={id} />
+          ) : page === "Products" && id ? (
+            id === "new" ? (
+              <NewProduct {...context} />
+            ) : (
+              <ProductDetail
+                {...context}
+                id={id}
+                variantId={queryParam("variant") || undefined}
+              />
+            )
+          ) : (page === "Collections" || page === "Discounts") && id ? (
+            <CatalogPage {...context} page={page} id={id} />
+          ) : page === "Orders" && id ? (
+            <OrderDetail {...context} id={id} />
+          ) : (
+            <>
+              <div className="page-title">
+                <h1>{t(page!)}</h1>
+                {dashboard && (
+                  <Field className="period">
+                    <FieldLabel className="sr-only" htmlFor="dashboard-days">
+                      {t("Date range")}
+                    </FieldLabel>
+                    <CalendarDays aria-hidden />
+                    <NativeSelect
+                      id="dashboard-days"
+                      className="pl-[34px] font-medium"
+                      value={days}
+                      onChange={(e) =>
+                        setParam(
+                          "days",
+                          e.target.value === "7" ? "" : e.target.value,
+                        )
                       }
                     >
+                      <NativeSelectOption value={7}>
+                        {t("Last {count} days", { count: 7 })}
+                      </NativeSelectOption>
+                      <NativeSelectOption value={30}>
+                        {t("Last {count} days", { count: 30 })}
+                      </NativeSelectOption>
+                    </NativeSelect>
+                  </Field>
+                )}
+
+                {manager &&
+                  add &&
+                  (add !== "location" ? (
+                    <Button asChild>
+                      <a
+                        href={
+                          add === "product"
+                            ? "#Products/new"
+                            : "#" + page + "/new"
+                        }
+                      >
+                        <Plus />
+                        {t("Add " + add)}
+                      </a>
+                    </Button>
+                  ) : (
+                    <Button type="button" onClick={() => open({ view: add })}>
                       <Plus />
                       {t("Add " + add)}
-                    </a>
-                  </Button>
-                ) : (
-                  <Button type="button" onClick={() => open({ view: add })}>
-                    <Plus />
-                    {t("Add " + add)}
-                  </Button>
-                ))}
-            </div>
-            {dashboard ? (
-              <Overview
-                {...context}
-                {...{ days, ready }}
-                analytics={page === "Analytics"}
-              />
-            ) : page === "Orders" ? (
-              <OrderList {...context} orders={orders} />
-            ) : page === "Returns" ? (
-              <Returns {...context} />
-            ) : page === "Finance" ||
-              page === "Customers" ||
-              page === "Support" ? (
-              <People {...context} page={page} />
-            ) : page === "Settings" ? (
-              <Card className="pad block border-0">
-                <h2>{t("Store details")}</h2>
-                <Action
-                  label="Save settings"
-                  submit={(v) =>
-                    context.run(api.admin.settings, {
-                      name: v("name"),
-                      shippingMinor: minor(v("shipping")),
-                    })
-                  }
-                >
-                  <Field>
-                    <FieldLabel htmlFor="store-name">
-                      {t("Store name")}
-                    </FieldLabel>
-                    <Input
-                      id="store-name"
-                      required
-                      name="name"
-                      defaultValue={shop.name}
-                    />
-                  </Field>
-                  <Field>
-                    <FieldLabel htmlFor="shipping-rate">
-                      {t("Shipping rate")} ({shop.currency})
-                    </FieldLabel>
-                    <Input
-                      id="shipping-rate"
-                      required
-                      name="shipping"
-                      defaultValue={decimal(shop.shippingMinor)}
-                    />
-                  </Field>
-                </Action>
-                <h3>{t("Locations")}</h3>
-                {data.locations.map((l) => (
-                  <p key={l._id}>
-                    {l.name} · {l.code}
-                  </p>
-                ))}
-                <a className="link" href="#Inventory">
-                  {t("Manage inventory")}
-                </a>
-              </Card>
-            ) : (
-              <Catalog {...context} page={page} />
-            )}
-          </>
-        )}
-      </main>
+                    </Button>
+                  ))}
+              </div>
+              {dashboard ? (
+                <Overview
+                  {...context}
+                  {...{ days, ready }}
+                  analytics={page === "Analytics"}
+                />
+              ) : page === "Orders" ? (
+                <>
+                  <OrderList {...context} orders={orders} />
+                  <TrackingQueue {...context} />
+                </>
+              ) : page === "Benefits" ? (
+                <Benefits {...merchantTools} />
+              ) : page === "Aftercare" ? (
+                <Aftercare {...merchantTools} />
+              ) : page === "Reviews" || page === "Invoices" ? (
+                <Care
+                  {...merchantTools}
+                  key={page}
+                  section={page === "Reviews" ? "reviews" : "invoices"}
+                />
+              ) : page === "Banners" ? (
+                <Banners {...merchantTools} context={context} />
+              ) : page === "Returns" ? (
+                <Returns {...context} />
+              ) : page === "Finance" ||
+                page === "Customers" ||
+                page === "Support" ? (
+                <People {...context} page={page} />
+              ) : page === "Tags" ? (
+                <Tags {...context} />
+              ) : page === "Imports" ? (
+                <Imports {...context} />
+              ) : page === "Integrations" ? (
+                <Integrations {...context} />
+              ) : page === "Audit log" ? (
+                <Audit {...context} />
+              ) : page === "Settings" ? (
+                <>
+                  <Card className="pad block border-0">
+                    <h2>{t("Store details")}</h2>
+                    <Action
+                      label="Save settings"
+                      submit={(v) =>
+                        context.run(api.admin.settings, {
+                          name: v("name"),
+                          shippingMinor: minor(v("shipping")),
+                        })
+                      }
+                    >
+                      <Field>
+                        <FieldLabel htmlFor="store-name">
+                          {t("Store name")}
+                        </FieldLabel>
+                        <Input
+                          id="store-name"
+                          required
+                          name="name"
+                          defaultValue={shop.name}
+                        />
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="shipping-rate">
+                          {t("Shipping rate")} ({shop.currency})
+                        </FieldLabel>
+                        <Input
+                          id="shipping-rate"
+                          required
+                          name="shipping"
+                          defaultValue={decimal(shop.shippingMinor)}
+                        />
+                      </Field>
+                    </Action>
+                  </Card>
+                  <AccessSettings {...context} />
+                </>
+              ) : (
+                <Catalog {...context} page={page} />
+              )}
+            </>
+          )}
+        </main>
+      </div>
       {panel && (
         <Details
           key={JSON.stringify(panel)}

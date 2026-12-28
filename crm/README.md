@@ -1,19 +1,35 @@
 # @arcubase-templates/crm
 
-[CRM configuration](arcubase/arcubase.config.ts) installs four Arcubase backend packages as five independent component instances. The [CRM schema](arcubase/schema.ts) contains only business tables. CRM stores references to other instances as strings and uses generated component references for server calls.
+[CRM configuration](arcubase/arcubase.config.ts) mounts one instance of each of four Arcubase backend components. The [CRM schema](arcubase/schema.ts) contains only business tables. CRM stores references to other instances as strings and uses generated component references for server calls.
 
 | Instance | Responsibility | CRM caller |
 | --- | --- | --- |
 | `organization` | Departments, members, identity bindings and reporting lines | [Session](arcubase/session.ts) |
 | `permissions` | Roles, grants and data scopes | [Authorization](arcubase/lib/authz.ts) |
 | `transferWorkflow` | Transfer snapshots and pending tasks | [Transfers](arcubase/transfers.ts) |
-| `leadTags`, `customerTags` | Separate tag dictionaries and assignments for leads and customers | [Leads](arcubase/leads.ts), [customers](arcubase/customers.ts), [settings](arcubase/settings.ts) |
+| `tags` | Independent `leads` and `customers` tag systems in one installation | [Leads](arcubase/leads.ts), [customers](arcubase/customers.ts), [settings](arcubase/settings.ts) |
 
 To enforce CRM access rules, [authorization](arcubase/lib/authz.ts) resolves the signed-in OpenID Connect identity, checks active membership and expands permission scopes through organization queries. Component calls receive explicit business identifiers. The [workflow handlers](arcubase/lib/transferWorkflow.ts) run in the CRM mutation so that owner changes, transfer locks and notes share the transaction with the workflow writes.
 
 To limit nested calls, [initialization](arcubase/lib/helpers.ts) sends each role's default grants with `createRole`. The [session query](arcubase/session.ts) checks all CRM permission names with one `checkMany` call and pairs results with the requested names in order. [Business operations](arcubase/lib/authz.ts) independently check the required permission.
 
-To avoid one component call per row, [lead](arcubase/leads.ts), [customer](arcubase/customers.ts) and [pool](arcubase/pool.ts) lists request tags with `getMany` after checking access and applying the other filters. The [member picker](arcubase/settings.ts) loads members, departments and assignments in batches. It uses the primary department if present, then the first assignment by sort order and department ID.
+To avoid one component call per row, [lead](arcubase/leads.ts), [customer](arcubase/customers.ts) and [pool](arcubase/pool.ts) lists request tags with `getMany` after checking access and applying the other filters. Lists and detail pages show tags in the order assigned to each record. The [settings dictionaries](arcubase/settings.ts) list available names alphabetically within each system. The [member picker](arcubase/settings.ts) loads members, departments and assignments in batches. It uses the primary department if present, then the first assignment by sort order and department ID.
+
+## Install dependencies
+
+The [package manifest](package.json) selects the `latest` tag for Arcubase libraries and components from the [public npm registry](.npmrc). Install the [locked versions](package-lock.json) in the template directory.
+
+```sh
+npm ci
+```
+
+## Interface language
+
+On the sign-in screen and in the workspace, select the user icon to open the menu and [choose a language](src/components/UserMenu.tsx). The menu indicates the current language. In the workspace, look at the bottom left of the sidebar. If the sidebar is hidden, open the navigation menu first.
+
+The app saves the choice in this browser under `arcubase.crm.locale`. With no saved preference, a Chinese browser locale selects Simplified Chinese. Other locales select English.
+
+The [interface labels](src/locales/app.ts) and [MCP authorization messages](src/locales/mcp.ts) change without a page reload. Names, notes and other business data keep their original text.
 
 ## CRM workspace behavior
 

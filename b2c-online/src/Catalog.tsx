@@ -1,3 +1,7 @@
+import { PrintButton } from "./Print";
+import { TagFilter, matchesTags, TagEditor } from "./Tags";
+import { ContentList } from "./SharedContent";
+import { publicMediaUrl } from "./lib/media";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -20,6 +24,7 @@ import {
   type Panel,
 } from "./ui";
 import { productHref, queryParam, setParam } from "./navigation";
+import { availableAt, stockNote, unlimited } from "./inventory";
 import "./catalog.css";
 export { CatalogPage } from "./CatalogPages";
 export { ProductDetail, NewProduct } from "./ProductEditor";
@@ -40,6 +45,7 @@ function inventoryRows(data: Snapshot) {
       const level = levels.get(id);
       const onHand = level?.onHand ?? 0n;
       const committed = level?.committed ?? 0n;
+      const available = availableAt(data, v._id, l._id);
       return {
         id,
         v,
@@ -47,7 +53,10 @@ function inventoryRows(data: Snapshot) {
         product,
         onHand,
         committed,
-        out: !!level && onHand <= committed,
+        backordered: level?.backordered ?? 0n,
+        available,
+        note: stockNote(v.rules),
+        out: available === 0n,
       };
     });
   });
@@ -59,7 +68,7 @@ export const outOfStockCount = (data: Snapshot) =>
 export function Catalog(ctx: Context & { page: string }) {
   const { t } = useI18n();
   const { page, data, money, open } = ctx;
-  const { products, productVariants, locations, inventoryLevels } = data;
+  const { products, productVariants, locations } = data;
   const manager = data.role === "manager";
   const status = queryParam("status");
   if (page === "Inventory") {
@@ -77,15 +86,19 @@ export function Catalog(ctx: Context & { page: string }) {
           SKU: (r) => r.v.sku,
           Location: (r) => r.l.name,
           Committed: (r) => r.committed,
-          Available: (r) => r.onHand - r.committed,
+          Backordered: (r) => r.backordered,
+          Available: (r) => r.available,
           "On hand": (r) => r.onHand,
         }}
-        terms={(r) => [r.product?.title, r.v.sku, r.l.name].join(" ")}
+        terms={(r) =>
+          [r.product?.title, r.v.sku, r.v.barcode, r.l.name].join(" ")
+        }
         headers={[
           "Product",
           "SKU",
           "Location",
           "Committed",
+          "Backordered",
           "Available",
           "On hand",
           ...(manager ? [""] : []),
@@ -107,20 +120,28 @@ export function Catalog(ctx: Context & { page: string }) {
             </TableCell>
             <TableCell>
               <span className="catalog-code">{r.v.sku}</span>
+              {r.v.barcode && <PrintButton data={data} variants={[r.v]} />}
             </TableCell>
             <TableCell>{r.l.name}</TableCell>
             <TableCell>{r.committed}</TableCell>
-            <TableCell>{r.onHand - r.committed}</TableCell>
+            <TableCell>{r.backordered}</TableCell>
+            <TableCell>
+              {r.available === unlimited ? t("Not tracked") : r.available}
+            </TableCell>
             <TableCell>{r.onHand}</TableCell>
             {manager && (
               <TableCell>
-                <Button
-                  variant="outline"
-                  type="button"
-                  onClick={() => open({ view: "stock", id: r.id })}
-                >
-                  {t("Adjust")}
-                </Button>
+                {r.note ? (
+                  t(r.note)
+                ) : (
+                  <Button
+                    variant="outline"
+                    type="button"
+                    onClick={() => open({ view: "stock", id: r.id })}
+                  >
+                    {t("Adjust")}
+                  </Button>
+                )}
               </TableCell>
             )}
           </TableRow>
@@ -226,55 +247,95 @@ export function Catalog(ctx: Context & { page: string }) {
     );
   if (page === "Content")
     return (
-      <Card className="pad block">
-        <h2>{t("Product media")}</h2>
-        <div className="gallery">
-          {products.flatMap((p) =>
-            p.imageUrls.map((src, i) => (
-              <a key={p._id + i} href={productHref(p._id)}>
-                <img src={src} alt="" />
-                {p.title}
-              </a>
-            )),
+      <>
+        <ContentList data={data} />
+        <Card className="pad block">
+          <h2>{t("Product images")}</h2>
+          <div className="gallery">
+            {products.flatMap((p) =>
+              p.imageUrls.map((src, i) => (
+                <a key={p._id + i} href={productHref(p._id)}>
+                  <img src={publicMediaUrl(src)} alt="" />
+                  {p.title}
+                </a>
+              )),
+            )}
+          </div>
+          {!products.some((p) => p.imageUrls.length) && (
+            <p>{t("No product images")}</p>
           )}
-        </div>
-        {!products.some((p) => p.imageUrls.length) && (
-          <p>{t("No product images")}</p>
-        )}
-      </Card>
+        </Card>
+      </>
     );
   const online = page === "Online Store";
   const query = queryParam("q").trim().toLowerCase();
   const rows = products.flatMap((p) => {
-    if (online ? p.status !== "active" : status && p.status !== status)
+    if (
+      online
+        ? p.status !== "active" ||
+          p.details?.channels?.some(
+            (c) => c.name.trim().toLowerCase() === "online" && !c.published,
+          )
+        : status && p.status !== status
+    )
       return [];
     const variants = productVariants.filter(
       (v) => v.productId === p._id && (!online || v.active),
     );
-    if (online && !variants.length) return [];
     const matches = query
-      ? variants.filter((v) => v.sku.toLowerCase().includes(query))
+      ? variants.filter(
+          (v) =>
+            v.sku.toLowerCase().includes(query) ||
+            v.barcode?.toLowerCase().includes(query),
+        )
       : [];
     const match =
-      matches.find((v) => v.sku.toLowerCase() === query) ??
-      (matches.length === 1 ? matches[0] : undefined);
+      matches.find(
+        (v) =>
+          v.sku.toLowerCase() === query || v.barcode?.toLowerCase() === query,
+      ) ?? (matches.length === 1 ? matches[0] : undefined);
     const prices = variants
       .map((v) => v.priceMinor)
       .sort((a, b) => (a === b ? 0 : a < b ? -1 : 1));
-    const available = inventoryLevels
-      .filter(
-        (l) =>
-          variants.some((v) => v._id === l.variantId) &&
-          locations.some((loc) => loc.active && loc._id === l.locationId),
-      )
-      .reduce((sum, l) => sum + l.onHand - l.committed, 0n);
+    const counts = variants.flatMap((v) =>
+      locations
+        .filter((l) => l.active)
+        .map((l) => availableAt(data, v._id, l._id)),
+    );
+    const available = counts.includes(unlimited)
+      ? unlimited
+      : counts.reduce((sum, n) => sum + n, 0n);
     return [{ p, variants, match, prices, available }];
   });
   return (
     <List
       name="products"
       selectLabel={(r) => r.p.title}
-      rows={rows}
+      rows={rows.filter(({ p }) => !manager || matchesTags(p.details?.tags))}
+      bulk={(ids) => (
+        <>
+          <PrintButton
+            data={data}
+            variants={data.productVariants.filter((v) =>
+              ids.includes(v.productId),
+            )}
+          />
+          {manager && (
+            <TagEditor
+              data={data}
+              run={ctx.run}
+              system="products"
+              ids={ids}
+              tags={
+                ids.length === 1
+                  ? (data.products.find((p) => p._id === ids[0])?.details
+                      ?.tags ?? [])
+                  : undefined
+              }
+            />
+          )}
+        </>
+      )}
       empty={
         !products.length ? (
           <div>
@@ -297,7 +358,15 @@ export function Catalog(ctx: Context & { page: string }) {
         Price: (r) => r.prices[0] ?? 0n,
       }}
       terms={({ p, variants }) =>
-        [p.title, ...variants.map((v) => v.sku)].join(" ")
+        [
+          p.title,
+          p.details?.subtitle,
+          p.details?.category,
+          p.details?.brand,
+          p.details?.productType,
+          ...(p.details?.tags ?? []),
+          ...variants.flatMap((v) => [v.sku, v.barcode]),
+        ].join(" ")
       }
       headers={[
         "Product",
@@ -322,7 +391,11 @@ export function Catalog(ctx: Context & { page: string }) {
           <TableCell>
             <Badge text={p.status} />
           </TableCell>
-          <TableCell>{variants.length}</TableCell>
+          <TableCell>
+            {online && !variants.length
+              ? t("No active variants")
+              : variants.length}
+          </TableCell>
           {manager && (
             <TableCell>
               {!prices.length
@@ -332,10 +405,13 @@ export function Catalog(ctx: Context & { page: string }) {
                   : money(prices[0]) + " – " + money(prices.at(-1)!)}
             </TableCell>
           )}
-          <TableCell>{available}</TableCell>
+          <TableCell>
+            {available === unlimited ? t("Not tracked") : available}
+          </TableCell>
         </TableRow>
       )}
     >
+      {manager && <TagFilter data={data} system="products" />}
       {online ? (
         <small>{t("Active products and variants")}</small>
       ) : (
@@ -383,6 +459,8 @@ export function CatalogForm({
   if (panel.view === "stock") {
     const [variant, location] = JSON.parse(panel.id);
     const v = data.productVariants.find((v) => v._id === variant)!;
+    const note = stockNote(v.rules);
+    if (note) return <p>{t(note)}</p>;
     const l = locations.find((l) => l._id === location)!;
     const stock = data.inventoryLevels.find(
       (s) => s.variantId === variant && s.locationId === location,

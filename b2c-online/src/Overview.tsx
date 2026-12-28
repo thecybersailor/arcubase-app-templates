@@ -4,7 +4,11 @@ import { OrderList, pendingReturn } from "./Orders";
 import { outOfStockCount } from "./Catalog";
 import { type Context, Photo } from "./ui";
 import { useI18n } from "./i18n";
-import { productHref } from "./navigation";
+import { productHref, queryParam, setParam } from "./navigation";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
 
 export function Overview(
   ctx: Context & {
@@ -14,16 +18,23 @@ export function Overview(
   },
 ) {
   const { t, date } = useI18n();
-  const { data, money, days, analytics, ready } = ctx;
+  const { data, days, analytics, ready } = ctx;
+  const currencies = [
+    ...new Set([data.shops[0].currency, ...data.orders.map((o) => o.currency)]),
+  ];
+  const filter = queryParam("currency");
+  const currency = currencies.includes(filter) ? filter : currencies[0];
+  const money = (amount: bigint) => ctx.money(amount, currency);
   const dates = Array.from({ length: days }, (_, i) => {
     const day = new Date();
     day.setHours(0, 0, 0, 0);
     return day.setDate(day.getDate() + i - days + 1);
   });
-  const orders = data.orders
+  const recentOrders = data.orders
     .filter((o) => o.placedAt >= dates[0] && o.status !== "cancelled")
     .sort((a, b) => b.placedAt - a.placedAt);
 
+  const orders = recentOrders.filter((o) => o.currency === currency);
   const tasks = (
     <div className="tasks">
       <a href="#Orders?status=Ready+to+ship">
@@ -57,7 +68,7 @@ export function Overview(
       </header>
       <OrderList
         {...ctx}
-        orders={data.role === "manager" ? orders.slice(0, 6) : orders}
+        orders={data.role === "manager" ? orders.slice(0, 6) : recentOrders}
         compact
       />
     </section>
@@ -85,6 +96,7 @@ export function Overview(
     const prior = data.orders
       .filter(
         (o) =>
+          o.currency === currency &&
           o.status !== "cancelled" &&
           o.placedAt >= lo.getTime() &&
           o.placedAt < hi.getTime(),
@@ -152,8 +164,9 @@ export function Overview(
       )}
     </section>
   );
-  const sum = (field: "itemsMinor" | "shippingMinor" | "discountMinor") =>
-    orders.reduce((n, o) => n + o[field], 0n);
+  const sum = (
+    field: "itemsMinor" | "shippingMinor" | "discountMinor" | "taxMinor",
+  ) => orders.reduce((n, o) => n + (o[field] ?? 0n), 0n);
   const previousStart = new Date(dates[0]);
   previousStart.setDate(previousStart.getDate() - days);
   return (
@@ -161,11 +174,26 @@ export function Overview(
       {analytics ? (
         <small>
           {date(dates[0])} – {date(dates[days - 1])} {t("compared with")}{" "}
-          {date(+previousStart)} – {date(dates[0] - 1)} ·{" "}
-          {data.shops[0].currency}
+          {date(+previousStart)} – {date(dates[0] - 1)} · {currency}
         </small>
       ) : (
         tasks
+      )}
+      {currencies.length > 1 && (
+        <label>
+          {t("Order currency")}{" "}
+          <NativeSelect
+            aria-label={t("Order currency")}
+            value={currency}
+            onChange={(e) => setParam("currency", e.target.value)}
+          >
+            {currencies.map((code) => (
+              <NativeSelectOption key={code} value={code}>
+                {code}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </label>
       )}
       <section className="metrics">
         {metrics.map(([label, value]) => (
@@ -180,7 +208,7 @@ export function Overview(
           <EcommerceChart
             chartData={chartData}
             money={money}
-            currency={data.shops[0].currency}
+            currency={currency}
           />
           <section className="breakdown">
             <header>
@@ -199,6 +227,12 @@ export function Overview(
                 <dt>{t("Shipping")}</dt>
                 <dd>{money(sum("shippingMinor"))}</dd>
               </div>
+              {!!sum("taxMinor") && (
+                <div>
+                  <dt>{t("Tax")}</dt>
+                  <dd>{money(sum("taxMinor"))}</dd>
+                </div>
+              )}
               <div>
                 <dt>{t("Order value")}</dt>
                 <dd>{money(total)}</dd>
@@ -217,7 +251,7 @@ export function Overview(
       </div>
       <small>
         {t(
-          "Order value includes shipping and discounts. Cancelled orders are excluded. Refunds are recorded separately.",
+          "Order value includes shipping, tax and discounts. Cancelled orders are excluded. Refunds are recorded separately.",
         )}
       </small>
     </>

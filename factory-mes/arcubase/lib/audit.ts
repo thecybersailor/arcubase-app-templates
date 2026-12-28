@@ -6,12 +6,15 @@ export function audit(
   memberId: string | undefined,
   operation: string,
   requestId: string,
+  result: "success" | "failed",
   outcome: string,
   target?: string,
   details: Record<string, string> = {},
 ) {
   const domain = operation.split(".")[0];
   return ctx.runMutation(components.auditlog.api.record, {
+    source: "factory-mes",
+    result,
     actor: memberId ? { type: "user", id: memberId } : { type: "system" },
     action: operation.toLowerCase(),
     summary: outcome,

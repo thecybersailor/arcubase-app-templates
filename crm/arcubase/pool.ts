@@ -40,7 +40,9 @@ export const list = query({
     }
     out.sort((a, b) => b.createdAt - a.createdAt);
     if (!out.length) return [];
-    const tags = await ctx.runQuery(components.leadTags.api.getMany, {
+    const tags = await ctx.runQuery(components.tags.api.getMany, {
+      system: "leads",
+      order: "assigned",
       targetIds: out.map((row) => row._id),
     });
     return out.map((row, index) => ({ ...row, tags: tags[index] }));

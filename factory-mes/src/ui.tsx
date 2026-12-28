@@ -1,3 +1,4 @@
+import { useI18n } from "./i18n";
 import {
   PageHeader,
   Panel,
@@ -40,9 +41,13 @@ export const has = (d: Snapshot, ...roles: string[]) =>
   d.me.roles.some((x) => x === "admin" || roles.includes(x));
 export const byId = <T extends { _id: string }>(a: T[], id?: string) =>
   a.find((x) => x._id === id);
-export const person = (d: Snapshot, id: string) =>
+export const person = (
+  tr: ReturnType<typeof useI18n>["t"],
+  d: Snapshot,
+  id: string,
+) =>
   d.members.find((x) => x.id === id)?.name ??
-  (id === d.me.id ? d.me.name : "未绑定");
+  (id === d.me.id ? d.me.name : tr("未绑定"));
 export const ops = (d: Snapshot, id: string) =>
   d.workOrderOperations
     .filter((x) => x.workOrderId === id)
@@ -89,6 +94,8 @@ export const labels: Record<string, string> = {
   outsourceReceive: "委外收货",
 };
 export function Status({ value }: { value: string }) {
+  const { t: tr } = useI18n();
+
   return (
     <Badge
       className={
@@ -104,7 +111,7 @@ export function Status({ value }: { value: string }) {
                 : "")
       }
     >
-      {labels[value] ?? value}
+      {tr(labels[value] ?? value)}
     </Badge>
   );
 }
@@ -147,10 +154,12 @@ export function Ring({ rate, big = false }: { rate: number; big?: boolean }) {
   );
 }
 export function Empty() {
+  const { t: tr } = useI18n();
+
   return (
     <div className="no-data">
       <Inbox />
-      暂无符合条件的记录
+      {tr("暂无符合条件的记录")}
     </div>
   );
 }
@@ -164,14 +173,16 @@ export function Find({
   set: (s: string) => void;
   hint?: string;
 }) {
+  const { t: tr } = useI18n();
+
   return (
     <div className="find">
       <Search size={16} />
       <Input
         type="search"
-        aria-label={hint}
+        aria-label={tr(hint)}
         value={value}
-        placeholder={hint}
+        placeholder={tr(hint)}
         onChange={(e) => set(e.target.value)}
       />
     </div>
@@ -222,8 +233,8 @@ export function Stats({
   const Tray = plain ? "div" : MetricTray;
   return (
     <Tray className="metrics">
-      {pairs.map((metric) => (
-        <MetricCard key={metric[0]} metric={metric} />
+      {pairs.map((metric, index) => (
+        <MetricCard key={index} metric={metric} />
       ))}
     </Tray>
   );
@@ -272,6 +283,8 @@ export function Table<T extends { _id: string }>({
   select?: (ids: string[]) => void;
   chosen?: string[];
 }) {
+  const { t: tr } = useI18n();
+
   const key = "mes.columns." + title;
   const [hidden, hide] = useState<string[]>(() => {
       try {
@@ -307,8 +320,8 @@ export function Table<T extends { _id: string }>({
         <Button
           variant="outline"
           onClick={() =>
-            csv(title, [
-              output.map((c) => c[0]),
+            csv(tr(title), [
+              output.map((c) => tr(c[0])),
               ...rows.map((r) =>
                 output.map(([, render, raw]) => {
                   if (raw) return raw(r);
@@ -322,15 +335,15 @@ export function Table<T extends { _id: string }>({
           }
         >
           <Download />
-          导出
+          {tr("导出")}
         </Button>
         <Button variant="outline" onClick={() => toggle(true)}>
           <Columns3 />
-          字段配置
+          {tr("字段配置")}
         </Button>
       </Toolbar>
       {show && (
-        <Modal title="字段配置" close={() => toggle(false)}>
+        <Modal title={tr("字段配置")} close={() => toggle(false)}>
           <div className="fields">
             {cols.map(([k]) => (
               <Label key={k} className="inline-check">
@@ -345,7 +358,7 @@ export function Table<T extends { _id: string }>({
                     )
                   }
                 />
-                {k}
+                {tr(k)}
               </Label>
             ))}
           </div>
@@ -357,7 +370,7 @@ export function Table<T extends { _id: string }>({
             {select && (
               <TableHead>
                 <Checkbox
-                  aria-label="全选当前页"
+                  aria-label={tr("全选当前页")}
                   checked={
                     !!slice.length && slice.every((r) => chosen.includes(r._id))
                   }
@@ -374,7 +387,7 @@ export function Table<T extends { _id: string }>({
               </TableHead>
             )}
             {visible.map(([k]) => (
-              <TableHead key={k}>{k}</TableHead>
+              <TableHead key={k}>{tr(k)}</TableHead>
             ))}
           </TableRow>
         </TableHeader>
@@ -384,7 +397,7 @@ export function Table<T extends { _id: string }>({
               {select && (
                 <TableCell>
                   <Checkbox
-                    aria-label={"选择" + title}
+                    aria-label={tr("选择") + tr(title)}
                     checked={chosen.includes(row._id)}
                     onCheckedChange={(next) =>
                       select(
@@ -405,9 +418,9 @@ export function Table<T extends { _id: string }>({
       </DataTable>
       {!rows.length && <Empty />}
       <div className="toolbar pager">
-        共 {rows.length} 条
+        {tr("共 {count} 条", { count: rows.length })}
         <SelectField
-          aria-label="每页条数"
+          aria-label={tr("每页条数")}
           value={size}
           onValueChange={(next) => {
             limit(+next);
@@ -416,13 +429,13 @@ export function Table<T extends { _id: string }>({
         >
           {[10, 20, 50, 100].map((i) => (
             <Choice value={i} key={i}>
-              {i} 条 / 页
+              {i} {tr("条 / 页")}
             </Choice>
           ))}
         </SelectField>
         <Button
           variant="outline"
-          aria-label="上一页"
+          aria-label={tr("上一页")}
           disabled={!pos}
           onClick={() => paginate(pos - 1)}
         >
@@ -431,7 +444,7 @@ export function Table<T extends { _id: string }>({
         {pos + 1} / {end + 1}
         <Button
           variant="outline"
-          aria-label="下一页"
+          aria-label={tr("下一页")}
           disabled={pos === end}
           onClick={() => paginate(pos + 1)}
         >

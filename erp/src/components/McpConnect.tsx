@@ -1,3 +1,5 @@
+import { UserMenu } from "./UserMenu.js";
+import { useI18n } from "../i18n.js";
 import { useEffect, useState } from "react";
 import type { ServiceClient } from "@arcubase-packages/auth-service-ts";
 import {
@@ -20,11 +22,12 @@ type Grant = Client & {
 type Props = { authClient: ServiceClient; member: string };
 
 export function McpConnect(props: Props) {
+  const { t } = useI18n();
   if (window.top !== window.self)
-    return <p role="alert">请在独立窗口中打开「MCP与智能体」页面。</p>;
+    return <p role="alert">{t("请在独立窗口中打开「MCP与智能体」页面。")}</p>;
   const request = new URLSearchParams(location.search).get("request");
   const user = props.authClient.getSession()?.user;
-  if (!user) return <p role="alert">请重新登录。</p>;
+  if (!user) return <p role="alert">{t("请重新登录。")}</p>;
   return (
     <Connection
       key={JSON.stringify([user.id, request])}
@@ -41,6 +44,7 @@ function Connection({
   request,
   userId,
 }: Props & { request: string | null; userId: string }) {
+  const { t, locale } = useI18n();
   const base = import.meta.env.VITE_ARCUBASE_URL.replace(/\/+$/, "");
   const address = base + "/mcp";
   const [client, setClient] = useState<Client>();
@@ -149,23 +153,27 @@ function Connection({
         data-testid="mcp-consent"
         className="[--ws-edge:#e7e5e4] flex min-h-dvh flex-col items-center bg-stone-100 px-4 py-6 text-sm text-stone-900 sm:py-10"
       >
+        <div className="self-end">
+          <UserMenu user={member} />
+        </div>
         <div className="my-auto w-full max-w-xl [overflow-wrap:anywhere]">
           <div className="mb-5 text-center">
             <h1 className="text-2xl font-semibold tracking-tight">
-              MCP 授权请求
+              {t("MCP 授权请求")}
             </h1>
             <p className="mt-2 text-stone-600">
-              当前账号　{member} · {user?.username || user?.email || userId}
+              {t("当前账号")} {member} ·{" "}
+              {user?.username || user?.email || userId}
             </p>
           </div>
           {error && (
             <p role="alert" className="text-center text-destructive">
-              {error}
+              {t(error)}
             </p>
           )}
           {!client && !error && (
             <p role="status" className="text-center">
-              正在核验授权请求…
+              {t("正在核验授权请求…")}
             </p>
           )}
           {client && (
@@ -176,10 +184,10 @@ function Connection({
                 </span>
                 <div>
                   <h2 className="text-base font-semibold sm:text-lg">
-                    <bdi>{client.clientName}</bdi> 请求访问「进销存系统」
+                    <bdi>{client.clientName}</bdi> {t("请求访问「进销存系统」")}
                   </h2>
                   <p className="mt-1 text-stone-500">
-                    名称由客户端提供。请确认是你本人发起的连接。
+                    {t("名称由客户端提供。请确认是你本人发起的连接。")}
                   </p>
                 </div>
               </div>
@@ -190,9 +198,9 @@ function Connection({
                     size={17}
                   />
                   <div>
-                    <strong>读取业务数据</strong>
+                    <strong>{t("读取业务数据")}</strong>
                     <p className="mt-1 text-stone-500">
-                      可查看你有权访问的采购、销售订单和仓库作业记录。
+                      {t("可查看你有权访问的采购、销售订单和仓库作业记录。")}
                     </p>
                   </div>
                 </div>
@@ -202,9 +210,11 @@ function Connection({
                     size={17}
                   />
                   <div>
-                    <strong>以你的身份办理业务</strong>
+                    <strong>{t("以你的身份办理业务")}</strong>
                     <p className="mt-1 text-stone-500">
-                      可执行你有权进行的新增、修改和删除操作，仍须遵守应用审批规则。
+                      {t(
+                        "可执行你有权进行的新增、修改和删除操作，仍须遵守应用审批规则。",
+                      )}
                     </p>
                   </div>
                 </div>
@@ -214,9 +224,11 @@ function Connection({
                     size={17}
                   />
                   <div>
-                    <strong>授权期限</strong>
+                    <strong>{t("授权期限")}</strong>
                     <p className="mt-1 text-stone-500">
-                      本次登录凭证到期后自动失效。你可以随时在「MCP与智能体」中撤销授权。
+                      {t(
+                        "本次登录凭证到期后自动失效。你可以随时在「MCP与智能体」中撤销授权。",
+                      )}
                     </p>
                   </div>
                 </div>
@@ -224,7 +236,7 @@ function Connection({
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-2 text-xs text-stone-500">
                   <ShieldCheck size={16} />
-                  权限随你的岗位和数据范围变化
+                  {t("权限随你的岗位和数据范围变化")}
                 </div>
                 <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:justify-end">
                   <Button
@@ -234,7 +246,7 @@ function Connection({
                     variant="outline"
                     onClick={() => decide("deny")}
                   >
-                    拒绝访问
+                    {t("拒绝访问")}
                   </Button>
                   <Button
                     data-testid="mcp-approve"
@@ -242,7 +254,7 @@ function Connection({
                     disabled={busy}
                     onClick={() => decide("approve")}
                   >
-                    允许访问
+                    {t("允许访问")}
                   </Button>
                 </div>
               </div>
@@ -269,12 +281,14 @@ function Connection({
   ];
   return (
     <>
-      <PageHeader title="MCP与智能体" />
+      <PageHeader title={t("MCP与智能体")} />
       <article className="w-full max-w-3xl space-y-5 text-sm [overflow-wrap:anywhere]">
         {configs.map(({ name, code }) => (
           <section key={name} className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-semibold">{name} 配置</h2>
+              <h2 className="text-base font-semibold">
+                {t("{name} 配置", { name })}
+              </h2>
               <Button
                 data-testid={"mcp-copy-" + name}
                 variant="outline"
@@ -282,7 +296,7 @@ function Connection({
                 onClick={() => copy(name, code)}
               >
                 <Copy />
-                {copied === name ? "已复制" : "复制配置"}
+                {t(copied === name ? "已复制" : "复制配置")}
               </Button>
             </div>
             <pre className="overflow-x-auto rounded-xl bg-zinc-950 p-4 text-[13px] leading-6 text-sky-200 sm:p-5">
@@ -292,19 +306,21 @@ function Connection({
         ))}
         {error && (
           <p role="alert" className="text-destructive">
-            {error}
+            {t(error)}
           </p>
         )}
         <details onToggle={(event) => setManage(event.currentTarget.open)}>
           <summary className="mb-3 cursor-pointer font-medium">
-            管理我的授权
+            {t("管理我的授权")}
           </summary>
-          {!grants && !error && <p role="status">正在加载…</p>}
+          {!grants && !error && <p role="status">{t("正在加载…")}</p>}
           {grants && (
             <Panel className="divide-y px-5">
-              <h2 className="py-4 font-semibold">已授权的客户端</h2>
+              <h2 className="py-4 font-semibold">{t("已授权的客户端")}</h2>
               {!grants.length && (
-                <p className="py-5 text-muted-foreground">暂无已授权的客户端</p>
+                <p className="py-5 text-muted-foreground">
+                  {t("暂无已授权的客户端")}
+                </p>
               )}
               {grants.map((grant) => (
                 <div
@@ -317,12 +333,13 @@ function Connection({
                       <bdi>{grant.clientName}</bdi>
                     </strong>
                     <p className="text-muted-foreground">
-                      到期时间　{new Date(grant.expiresAt).toLocaleString()}
+                      {t("到期时间")}{" "}
+                      {new Date(grant.expiresAt).toLocaleString(locale)}
                       <br />
-                      最近使用　
+                      {t("最近使用")}{" "}
                       {grant.lastUsedAt === null
-                        ? "尚未使用"
-                        : new Date(grant.lastUsedAt).toLocaleString()}
+                        ? t("尚未使用")
+                        : new Date(grant.lastUsedAt).toLocaleString(locale)}
                     </p>
                   </div>
                   <Button
@@ -331,7 +348,7 @@ function Connection({
                     disabled={busy}
                     onClick={() => revoke(grant.id)}
                   >
-                    撤销授权
+                    {t("撤销授权")}
                   </Button>
                 </div>
               ))}

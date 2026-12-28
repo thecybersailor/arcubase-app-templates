@@ -1,50 +1,15 @@
+import { importHibi, hibiModule } from "./hibi.js"
 import { createTestEnv } from "./harness.js"
 
 export async function createDemo() {
   const { call, db, rows } = createTestEnv()
-  const manager = (name: string, args = {}) => call("manager", "admin." + name, args)
+  const manager = (name: string, args = {}) => call("manager", hibiModule(name) + "." + name, args)
   await call("admin", "admin.initialize", {
     identity: "manager",
-    name: "Forma Studio",
-    currency: "USD",
+    name: "hibi",
+    currency: "CNY",
   })
-  const locationId = await manager("createLocation", { name: "Portland Studio", code: "PDX" })
-  const second = await manager("createLocation", { name: "Seattle Warehouse", code: "SEA" })
-  const items = []
-  const titles = [
-    "Sora Table Lamp",
-    "Loop Lounge Chair",
-    "Ridge Vase",
-    "Halo Clock",
-    "Column Stool",
-    "Orbit Mug",
-  ]
-  const prices = [12900n, 41500n, 5400n, 7900n, 18000n, 3200n]
-  for (const [i, title] of titles.entries()) {
-    const item = await manager("createProduct", {
-      title,
-      sku: "FS-00" + (i + 1),
-      priceMinor: prices[i],
-      imageUrl: "/products/" + (i + 1) + ".svg",
-      locationId,
-      onHand: BigInt([24, 9, 42, 18, 3, 85][i]),
-    })
-    await manager("setStock", {
-      variantId: item.variantId,
-      locationId: second,
-      expectedOnHand: 0n,
-      onHand: BigInt(i * 2),
-    })
-    items.push(item)
-  }
-  await manager("createCollection", {
-    title: "The Living Room",
-    productIds: items.slice(0, 4).map((p) => p.productId),
-  })
-  await manager("createDiscount", {
-    code: "WELCOME10",
-    rule: { kind: "percentage", basisPoints: 1000n },
-  })
+  const items = await importHibi(manager)
   const names = [
     "Maya Chen",
     "Eli Brooks",
@@ -70,7 +35,7 @@ export async function createDemo() {
       phone: "503-555-01" + String(i).padStart(2, "0"),
     }
     const customerId = await buyer("register", { displayName, email })
-    const cartId = await buyer("createCart", i % 4 === 0 ? { discountCode: "WELCOME10" } : {})
+    const cartId = await buyer("createCart", i < 8 && i % 4 === 0 ? { discountCode: "HIBI10" } : {})
     await buyer("setLine", { cartId, variantId: items[i % 6].variantId, quantity: 1n })
     const { confirmation, cartVersion } = await buyer("quote", { cartId, address })
     const orderId = await buyer("checkout", {
@@ -105,7 +70,7 @@ export async function createDemo() {
         kind,
         operationKey: t.requestKey,
         amountMinor: t.amountMinor,
-        currency: "USD",
+        currency: "CNY",
         provider: "manual",
         status: "succeeded",
         externalId: key,
@@ -149,7 +114,11 @@ export async function createDemo() {
     }
   }
   return (method: string, args: Record<string, unknown>) => {
-    if (!/^(admin|service|payments)\.[a-zA-Z]+$/.test(method))
+    if (
+      !/^(admin|service|payments|tracking|integrations|imports|labels|notifications|mail|benefits|orders|care|experience)\.[a-zA-Z]+$/.test(
+        method,
+      )
+    )
       throw Error("Unsupported demo operation")
     return call("manager", method, args)
   }

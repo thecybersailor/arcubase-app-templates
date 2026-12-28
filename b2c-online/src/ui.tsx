@@ -1,3 +1,4 @@
+import { publicMediaUrl } from "./lib/media";
 import { Badge as StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -60,27 +61,88 @@ import {
   Search,
   X,
 } from "lucide-react";
-import type { FunctionArgs, FunctionReference } from "arcubase/server";
+import type {
+  FunctionArgs,
+  FunctionReference,
+  FunctionReturnType,
+} from "arcubase/server";
 import type { Doc, TableNames } from "../arcubase/_generated/dataModel";
 import { goBack, queryParam, setParam } from "./navigation";
 export type { Doc };
-export type Snapshot = { role: "manager" | "fulfillment" } & {
-  [K in Exclude<
+export type Snapshot = {
+  currentStaffId?: string;
+  inbox?: Awaited<
+    ReturnType<typeof import("../arcubase/notifications").inboxSnapshot>
+  >;
+  trackingQueue?: Awaited<
+    ReturnType<typeof import("../arcubase/tracking").trackingSnapshot>
+  >;
+  integrations?: Awaited<
+    ReturnType<typeof import("../arcubase/integrations").integrationsSnapshot>
+  >;
+  imports?: import("../arcubase/imports").ImportTask[];
+  tagSystems?: Record<
+    "products" | "orders" | "customers" | "tickets",
+    { id: string; name: string; usageCount: number }[]
+  >;
+  audit?: {
+    _id: string;
+    actorId?: string;
+    actorType: string;
+    requestId?: string;
+    targets: { targetType: string; targetId: string }[];
+    summary: string;
+    source: string;
+    result: string;
+    subjectId?: string;
+    action: string;
+    createdAt: number;
+    details?: Record<string, unknown>;
+  }[];
+  gatewayCodes?: string[];
+  availability?: { variantId: string; locationId: string; available: bigint }[];
+  role: "manager" | "fulfillment";
+} & {
+  [K in Extract<
     TableNames,
-    "carts" | "cartLines" | "customerAddresses"
-  >]: Doc<K>[];
+    keyof FunctionReturnType<
+      typeof import("../arcubase/_generated/api").api.admin.snapshot
+    >
+  >]: (Doc<K> &
+    (K extends "products"
+      ? {
+          details?: { tags?: string[] } & NonNullable<
+            Doc<"products">["details"]
+          >;
+        }
+      : K extends "customers" | "orders" | "supportTickets"
+        ? { tags?: string[] }
+        : {}))[];
 };
 type Run = <M extends FunctionReference<"mutation">>(
   method: M,
   args: FunctionArgs<M>,
-) => Promise<unknown>;
-export type Session = { data: Snapshot; run: Run; leave?: () => void };
+) => Promise<FunctionReturnType<M>>;
+type ExecuteAction = <M extends FunctionReference<"action">>(
+  method: M,
+  args: FunctionArgs<M>,
+) => Promise<FunctionReturnType<M>>;
+export type Session = {
+  query: <Q extends FunctionReference<"query">>(
+    ref: Q,
+    args: FunctionArgs<Q>,
+  ) => Promise<FunctionReturnType<Q>>;
+  data: Snapshot;
+  run: Run;
+  action: ExecuteAction;
+  leave?: () => void;
+};
 export type Panel =
   | { view: "location" }
   | { view: "stock" | "customer" | "ticket"; id: string };
 export type Context = Session & {
   open: (p: Panel | null) => void;
-  money: (value: bigint) => string;
+  money: (value: bigint, currencyCode?: string) => string;
 };
 export const decimal = (v: bigint) =>
   String(v / 100n) + "." + String(v % 100n).padStart(2, "0");
@@ -99,9 +161,9 @@ export function Badge({ text, label }: { text: string; label?: string }) {
   );
 }
 export function Photo({ product }: { product?: Doc<"products"> }) {
-  const src = product?.imageUrls[0];
+  const src = product?.details?.media?.[0]?.poster || product?.imageUrls[0];
   return src ? (
-    <img className="photo" src={src} alt="" />
+    <img className="photo" src={publicMediaUrl(src)} alt="" />
   ) : (
     <span className="photo">
       <Box />
@@ -396,6 +458,7 @@ export function List<T>({
   empty,
   sorts,
   selectLabel,
+  bulk,
 }: {
   name: string;
   rows: T[];
@@ -403,6 +466,7 @@ export function List<T>({
   headers: string[];
   render: (r: T) => ReactNode;
   selectLabel?: (r: T) => string;
+  bulk?: (ids: string[]) => ReactNode;
   children?: ReactNode;
   empty?: ReactNode;
   sorts?: Record<string, (r: T) => SortValue>;
@@ -429,9 +493,14 @@ export function List<T>({
     );
   }
   const placeholder = t("Search " + name);
-  const filtered = !!(query || queryParam("status") || queryParam("location"));
+  const filtered = !!(
+    query ||
+    queryParam("status") ||
+    queryParam("location") ||
+    queryParam("tag")
+  );
   const clear = () => {
-    for (const key of ["q", "status", "location"])
+    for (const key of ["q", "status", "location", "tag"])
       if (queryParam(key)) setParam(key, "");
   };
   if (!rows.length && !filtered && empty)
@@ -461,6 +530,7 @@ export function List<T>({
       {visible.length ? (
         <Table
           key={JSON.stringify([query, queryParam("status")])}
+          bulk={bulk}
           labels={selectLabel ? visible.map(selectLabel) : undefined}
           headers={headers}
           sortable={sorts ? Object.keys(sorts) : []}
@@ -531,12 +601,14 @@ export function Table({
   sortable = [],
   sort = "",
   labels,
+  bulk,
 }: {
   headers: string[];
   children: ReactNode[];
   sortable?: string[];
   sort?: string;
   labels?: string[];
+  bulk?: (ids: string[]) => ReactNode;
 }) {
   const { t } = useI18n();
   const [selection, select] = useState<Set<string>>(new Set());
@@ -554,6 +626,7 @@ export function Table({
       {labels && count > 0 && (
         <div className="selection">
           <strong>{t("{count} selected", { count })}</strong>
+          {bulk?.(ids.filter((id) => selection.has(id)))}
           <Button
             type="button"
             size="sm"

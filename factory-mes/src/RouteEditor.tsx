@@ -1,3 +1,4 @@
+import { useI18n } from "./i18n";
 import { Button } from "./components/ui/button";
 import {
   Table as DataTable,
@@ -61,6 +62,8 @@ export default function RouteEditor({
   onChange: (s: Step[]) => void;
   editing?: string;
 }) {
+  const { t: tr } = useI18n();
+
   const [mode, setMode] = useState(""),
     [selected, setSelected] = useState<string[]>([]);
   const route = byId(d.items, itemId)?.defaultRoutingId;
@@ -86,11 +89,13 @@ export default function RouteEditor({
   return (
     <div className="stack" style={{ minWidth: 0 }}>
       <div className="toolbar">
-        <b>工艺路线 · {steps.length} 道工序</b>
+        <b>
+          {tr("工艺路线 ·")} {steps.length} {tr("道工序")}
+        </b>
         {[
-          ["pick", "从工序中选择"],
-          ["route", "从模板中选择"],
-          ["sub", "添加子工艺路线"],
+          ["pick", tr("从工序中选择")],
+          ["route", tr("从模板中选择")],
+          ["sub", tr("添加子工艺路线")],
         ].map(([k, label]) => (
           <Button
             variant="outline"
@@ -138,7 +143,7 @@ export default function RouteEditor({
               setSelected([]);
             }}
           >
-            追加所选工序
+            {tr("追加所选工序")}
           </Button>
         </div>
       )}
@@ -166,19 +171,19 @@ export default function RouteEditor({
       <DataTable>
         <TableHeader>
           <TableRow>
-            <TableHead>顺序 / 工序</TableHead>
-            <TableHead>报工数配比</TableHead>
-            {itemId && <TableHead>计划数</TableHead>}
-            <TableHead>默认机台</TableHead>
+            <TableHead>{tr("顺序 / 工序")}</TableHead>
+            <TableHead>{tr("报工数配比")}</TableHead>
+            {itemId && <TableHead>{tr("计划数")}</TableHead>}
+            <TableHead>{tr("默认机台")}</TableHead>
             {itemId ? (
               <>
-                <TableHead>计划开始</TableHead>
-                <TableHead>计划结束</TableHead>
+                <TableHead>{tr("计划开始")}</TableHead>
+                <TableHead>{tr("计划结束")}</TableHead>
               </>
             ) : (
-              <TableHead>标准分钟 / 件</TableHead>
+              <TableHead>{tr("标准分钟 / 件")}</TableHead>
             )}
-            <TableHead>调整</TableHead>
+            <TableHead>{tr("调整")}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -206,7 +211,7 @@ export default function RouteEditor({
               </TableCell>
               <TableCell>
                 <Input
-                  aria-label="报工数配比"
+                  aria-label={tr("报工数配比")}
                   style={{ width: 76 }}
                   type="number"
                   step="any"
@@ -224,7 +229,7 @@ export default function RouteEditor({
               {itemId && (
                 <TableCell>
                   <Input
-                    aria-label="工序计划数"
+                    aria-label={tr("工序计划数")}
                     style={{ width: 86 }}
                     type="number"
                     step="any"
@@ -245,13 +250,13 @@ export default function RouteEditor({
               )}
               <TableCell>
                 <SelectField
-                  aria-label="默认机台"
+                  aria-label={tr("默认机台")}
                   value={s.defaultLineId ?? ""}
                   onValueChange={(next) =>
                     patch(i, { defaultLineId: next || undefined })
                   }
                 >
-                  <Choice value="">待分配</Choice>
+                  <Choice value="">{tr("待分配")}</Choice>
                   {d.lines.map((l) => (
                     <Choice key={l._id} value={l._id}>
                       {l.name}
@@ -263,7 +268,9 @@ export default function RouteEditor({
                 (["planStart", "planEnd"] as const).map((key) => (
                   <TableCell key={key}>
                     <DateField
-                      aria-label={key === "planStart" ? "计划开始" : "计划结束"}
+                      aria-label={
+                        key === "planStart" ? tr("计划开始") : tr("计划结束")
+                      }
                       type="datetime-local"
                       value={s[key] ? date(s[key]).replace(" ", "T") : ""}
                       onValueChange={(next) => patch(i, { [key]: time(next) })}
@@ -273,7 +280,7 @@ export default function RouteEditor({
               ) : (
                 <TableCell>
                   <Input
-                    aria-label="标准分钟"
+                    aria-label={tr("标准分钟")}
                     type="number"
                     min="0"
                     step="any"
@@ -298,10 +305,10 @@ export default function RouteEditor({
                       key={String(offset)}
                       aria-label={
                         offset === 0
-                          ? "移除工序"
+                          ? tr("移除工序")
                           : offset === 1
-                            ? "下移"
-                            : "上移"
+                            ? tr("下移")
+                            : tr("上移")
                       }
                       onClick={() =>
                         offset
@@ -331,6 +338,8 @@ export function Capture({
   values: Answer[];
   onChange: (v: Answer[]) => void;
 }) {
+  const { t: tr } = useI18n();
+
   return (
     <>
       {op.fields?.map((f) => {
@@ -349,7 +358,7 @@ export function Capture({
             {f.required ? " *" : ""}
             {f.kind === "choice" ? (
               <SelectField {...props}>
-                <Choice value="">请选择</Choice>
+                <Choice value="">{tr("请选择")}</Choice>
                 {f.options.map((x) => (
                   <Choice key={x} value={x}>
                     {x}

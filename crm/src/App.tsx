@@ -1,3 +1,4 @@
+import { useI18n } from "./i18n.js";
 import { McpConnect } from "./components/McpConnect.js";
 import type { CrmClients } from "./lib/clients.js";
 import { useCallback, useEffect, useState } from "react";
@@ -26,7 +27,8 @@ import {
   TransferModal,
 } from "./components/Modals.js";
 import { AppShell } from "./components/workspace-layout.js";
-import { Toast } from "./components/ui.js";
+import { roleLabel } from "./lib/format.js";
+import { Toast, type ToastText } from "./components/ui.js";
 import { ActivitiesPage } from "./pages/ActivitiesPage.js";
 import { ApprovalsPage } from "./pages/ApprovalsPage.js";
 import { CustomersPage } from "./pages/CustomersPage.js";
@@ -81,6 +83,7 @@ function parseLocation(): {
 }
 
 export function App({ clients }: { clients: CrmClients }) {
+  const { t } = useI18n();
   const initial = parseLocation();
   const [route, setRoute] = useState<RouteKey>(initial.route);
   const [activeLeadId, setActiveLeadId] = useState<Id<"leads"> | null>(initial.leadId);
@@ -98,9 +101,9 @@ export function App({ clients }: { clients: CrmClients }) {
     fromMemberId: string;
     mode: "request" | "direct";
   } | null>(null);
-  const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [toast, setToast] = useState<{ type: "success" | "error"; text: ToastText } | null>(null);
 
-  const onNotify = useCallback((type: "success" | "error", text: string) => {
+  const onNotify = useCallback((type: "success" | "error", text: ToastText) => {
     setToast({ type, text });
   }, []);
 
@@ -140,50 +143,50 @@ export function App({ clients }: { clients: CrmClients }) {
     }[] = [
       {
         key: "pipeline",
-        label: "销售管道",
+        label: t("销售管道"),
         icon: Kanban,
         visible: Boolean(session.permissions["crm.lead.read"]?.allowed),
       },
       {
         key: "leads",
-        label: "线索",
+        label: t("线索"),
         icon: Sparkles,
         visible: session.useLeads && Boolean(session.permissions["crm.lead.read"]?.allowed),
       },
       {
         key: "pool",
-        label: "公海",
+        label: t("公海"),
         icon: Waves,
         visible: Boolean(session.permissions["crm.pool.read"]?.allowed),
       },
       {
         key: "customers",
-        label: "客户",
+        label: t("客户"),
         icon: Users,
         visible: Boolean(session.permissions["crm.customer.read"]?.allowed),
       },
       {
         key: "activities",
-        label: "我的待办",
+        label: t("我的待办"),
         icon: CalendarCheck,
         visible: Boolean(session.permissions["crm.activity.read"]?.allowed),
       },
       {
         key: "approvals",
-        label: "转移审批",
+        label: t("转移审批"),
         icon: CheckSquare,
         visible: Boolean(session.permissions["crm.approval.read"]?.allowed),
       },
       {
         key: "reports",
-        label: "报表",
+        label: t("报表"),
         icon: BarChart3,
         visible: Boolean(session.permissions["crm.report.read"]?.allowed),
       },
-      { key: "mcp-connect", label: "MCP与智能体", icon: Bot, visible: true },
+      { key: "mcp-connect", label: t("MCP与智能体"), icon: Bot, visible: true },
       {
         key: "settings",
-        label: "设置",
+        label: t("设置"),
         icon: Settings,
         visible: Boolean(
           session.permissions["crm.config.manage"]?.allowed ||
@@ -193,9 +196,9 @@ export function App({ clients }: { clients: CrmClients }) {
       },
     ];
     const groups = [
-      { label: "销售管理", routes: ["pipeline", "leads", "pool", "customers"] },
-      { label: "团队协作", routes: ["activities", "approvals"] },
-      { label: "分析与管理", routes: ["reports"] },
+      { label: t("销售管理"), routes: ["pipeline", "leads", "pool", "customers"] },
+      { label: t("团队协作"), routes: ["activities", "approvals"] },
+      { label: t("分析与管理"), routes: ["reports"] },
     ];
     if (route === "mcp-connect" && new URLSearchParams(location.search).has("request")) {
       return <McpConnect authClient={clients.authClient} member={session.member.name} />;
@@ -230,9 +233,13 @@ export function App({ clients }: { clients: CrmClients }) {
           subtitle={session.member.departmentName}
           icon={Building2}
           user={session.member.name}
-          role={session.roles[0]?.name ?? "成员"}
+          role={session.roles[0] ? roleLabel(session.roles[0], t) : t("成员")}
           groups={navigation}
-          settingsHref={allNavItems.some((item) => item.key === "settings" && item.visible) ? "/settings" : undefined}
+          settingsHref={
+            allNavItems.some((item) => item.key === "settings" && item.visible)
+              ? "/settings"
+              : undefined
+          }
           active={`/${route}`}
           section={groups.find((group) => group.routes.includes(route))?.label}
           title={current?.label}
@@ -276,7 +283,9 @@ export function App({ clients }: { clients: CrmClients }) {
           )}
           {route === "approvals" && <ApprovalsPage session={session} onNotify={onNotify} />}
           {route === "reports" && <ReportsPage session={session} />}
-          {route === "mcp-connect" && <McpConnect authClient={clients.authClient} member={session.member.name} />}
+          {route === "mcp-connect" && (
+            <McpConnect authClient={clients.authClient} member={session.member.name} />
+          )}
           {route === "settings" && <SettingsPage session={session} onNotify={onNotify} />}
         </AppShell>
 

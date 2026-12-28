@@ -1,3 +1,7 @@
+import { MailButton } from "./Mail";
+import { readyQuantity } from "./lib/printing";
+import { PrintButton } from "./Print";
+import { TagEditor, TagFilter, matchesTags } from "./Tags";
 import { Card } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -10,6 +14,16 @@ import { useI18n } from "./i18n";
 import { MapPin, Package, Truck } from "lucide-react";
 import { orderHref, productHref, queryParam, setParam } from "./navigation";
 import "./orders.css";
+import { publicMediaUrl } from "./lib/media";
+import {
+  ServiceHistory,
+  PublicNote,
+  serviceNotes,
+  RefundFields,
+  refundOptions,
+  refundLines,
+  canCancel,
+} from "./ServiceActions";
 import { api } from "../arcubase/_generated/api";
 import {
   Action,
@@ -21,18 +35,29 @@ import {
   Photo,
   List,
   Table,
-  minor,
-  decimal,
   type Context,
   type Snapshot,
   type Doc,
 } from "./ui";
 
-type Order = Doc<"orders">;
+type Order = Snapshot["orders"][number];
+
 export function fulfillment(data: Snapshot, o: Order) {
   const jobs = data.fulfillmentOrders.filter((f) => f.orderId === o._id);
   if (o.status === "cancelled") return "cancelled";
-  if (jobs.some((f) => f.status === "open")) return "Ready to ship";
+  const open = jobs.filter((job) => job.status === "open");
+  if (open.length) {
+    const ready = open.filter((job) =>
+      data.fulfillmentOrderLines.some(
+        (line) =>
+          line.fulfillmentOrderId === job._id && readyQuantity(data, line) > 0n,
+      ),
+    );
+    if (!ready.length) return "Awaiting stock";
+    return ready.some((job) => job.mode !== "none" && job.mode !== "pickup")
+      ? "Ready to ship"
+      : "Ready to fulfill";
+  }
   if (jobs.length && jobs.every((f) => f.status === "closed"))
     return "fulfilled";
   return "On hold";
@@ -53,17 +78,25 @@ function paymentStatus(data: Snapshot, order: Order) {
 }
 
 export function pendingReturn(r: Doc<"returns">) {
-  return r.status !== "rejected" && r.status !== "received";
+  return r.status === "requested" || r.status === "approved";
 }
 
 export function OrderList({
   orders,
   compact,
+  run,
   data,
   money,
 }: Context & { orders: Order[]; compact?: boolean }) {
   const { date } = useI18n();
-  const statuses = ["Ready to ship", "On hold", "fulfilled", "cancelled"];
+  const statuses = [
+    "Ready to ship",
+    "Ready to fulfill",
+    "Awaiting stock",
+    "On hold",
+    "fulfilled",
+    "cancelled",
+  ];
   const value = queryParam("status");
   const status = !compact && statuses.includes(value) ? value : "";
   const itemCount = (o: Order) =>
@@ -86,10 +119,19 @@ export function OrderList({
           <a className="link" href={orderHref(o._id)}>
             {o.number}
           </a>
+          {!compact &&
+            o.tags?.map((tag) => (
+              <span
+                className="ml-1 rounded bg-stone-100 px-1 text-xs"
+                key={tag}
+              >
+                {tag}
+              </span>
+            ))}
         </TableCell>
         <TableCell>{date(o.placedAt)}</TableCell>
         <TableCell>{o.shippingAddress.recipient}</TableCell>
-        {manager && <TableCell>{money(o.totalMinor)}</TableCell>}
+        {manager && <TableCell>{money(o.totalMinor, o.currency)}</TableCell>}
         {manager && (
           <TableCell>
             <Badge text={paymentStatus(data, o)} />
@@ -106,7 +148,34 @@ export function OrderList({
     <Table headers={headers}>{orders.map(render)}</Table>
   ) : (
     <List
-      rows={orders.filter((o) => !status || fulfillment(data, o) === status)}
+      rows={orders.filter(
+        (o) =>
+          (!manager || matchesTags(o.tags)) &&
+          (!status || fulfillment(data, o) === status),
+      )}
+      bulk={
+        manager
+          ? (ids) => (
+              <>
+                <PrintButton
+                  data={data}
+                  orders={orders.filter((o) => ids.includes(o._id))}
+                />
+                <TagEditor
+                  data={data}
+                  run={run}
+                  system="orders"
+                  ids={ids}
+                  tags={
+                    ids.length === 1
+                      ? orders.find((o) => o._id === ids[0])?.tags
+                      : undefined
+                  }
+                />
+              </>
+            )
+          : undefined
+      }
       terms={(o) => [o.number, o.email, o.shippingAddress.recipient].join(" ")}
       name="orders"
       selectLabel={(o) => o.number}
@@ -122,6 +191,7 @@ export function OrderList({
       headers={headers}
       render={render}
     >
+      {manager && <TagFilter data={data} system="orders" />}
       <StatusViews name="Fulfillment" values={statuses} />
     </List>
   );
@@ -129,7 +199,7 @@ export function OrderList({
 
 export function OrderDetail(ctx: Context & { id: string }) {
   const { t, date, locale } = useI18n();
-  const { data, id, run, money } = ctx;
+  const { data, id, run } = ctx;
   const o = data.orders.find((o) => o._id === id);
   if (!o)
     return (
@@ -142,6 +212,7 @@ export function OrderDetail(ctx: Context & { id: string }) {
       </div>
     );
   const manager = data.role === "manager";
+  const money = (amount: bigint) => ctx.money(amount, o.currency);
   const addr = o.shippingAddress;
   const lines = data.orderLines.filter((l) => l.orderId === id);
   const jobs = data.fulfillmentOrders.filter((j) => j.orderId === id);
@@ -149,13 +220,22 @@ export function OrderDetail(ctx: Context & { id: string }) {
     ? data.orderAmountItems.filter((a) => a.orderId === id)
     : [];
   const payments = manager ? data.payments.filter((p) => p.orderId === id) : [];
-  const paid = payments.some((p) => p.status === "succeeded");
   const transactions = data.orderTransactions.filter((t) =>
     payments.some((p) => p._id === t.paymentId),
   );
   const shipments = data.fulfillments.filter((f) =>
     jobs.some((j) => j._id === f.fulfillmentOrderId),
   );
+  function shipmentLabel(f: Doc<"fulfillments">) {
+    const job = jobs.find((j) => j._id === f.fulfillmentOrderId);
+    if (job?.mode === "pickup") return t("Collected in store");
+    if (job?.mode === "none") return t("Fulfillment confirmed");
+    return (
+      t("Shipped with {carrier}", { carrier: f.carrier }) +
+      " · " +
+      f.trackingNumber
+    );
+  }
   const timeline = [
     { time: o.placedAt, label: t("Order placed") },
     ...transactions.flatMap((transaction) =>
@@ -178,16 +258,15 @@ export function OrderDetail(ctx: Context & { id: string }) {
     ),
     ...shipments.map((f) => ({
       time: f.shippedAt,
-      label:
-        t("Shipped with {carrier}", { carrier: f.carrier }) +
-        " · " +
-        f.trackingNumber,
+      label: shipmentLabel(f),
     })),
     ...data.trackingEvents
-      .filter((t) => shipments.some((f) => f._id === t.fulfillmentId))
-      .map((t) => ({
-        time: t.occurredAt,
-        label: [t.description, t.place].filter(Boolean).join(" · "),
+      .filter((e) => shipments.some((f) => f._id === e.fulfillmentId))
+      .map((e) => ({
+        time: e.occurredAt,
+        label: [t(trackingLabels[e.status]), e.description, e.place]
+          .filter(Boolean)
+          .join(" · "),
       })),
   ].sort((a, b) => b.time - a.time);
 
@@ -198,7 +277,11 @@ export function OrderDetail(ctx: Context & { id: string }) {
     return (
       <div key={line._id} className="order-line">
         {variant?.imageUrl ? (
-          <img className="photo" src={variant.imageUrl} alt="" />
+          <img
+            className="photo"
+            src={publicMediaUrl(variant.imageUrl)}
+            alt=""
+          />
         ) : (
           <Photo product={product} />
         )}
@@ -216,6 +299,22 @@ export function OrderDetail(ctx: Context & { id: string }) {
               line.sku,
             ].join(" · ")}
           </small>
+          {line.bundle?.map((part) => (
+            <small key={part.variantId}>
+              {part.sku} × {part.quantity * quantity}
+            </small>
+          ))}
+          <small>
+            {[
+              line.days,
+              line.weightGrams !== undefined &&
+                t("{grams} g each", { grams: line.weightGrams }),
+              line.origin && t("Origin {country}", { country: line.origin }),
+              line.hsCode && t("HS code {code}", { code: line.hsCode }),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </small>
         </div>
         <span>
           {amount ? money(amount.unitPriceMinor) + " × " : t("Qty") + " "}
@@ -225,7 +324,7 @@ export function OrderDetail(ctx: Context & { id: string }) {
           <strong>
             {quantity === line.quantity ? (
               <>
-                {amount.netMinor !== amount.unitPriceMinor * quantity && (
+                {amount.netMinor < amount.unitPriceMinor * quantity && (
                   <small>
                     <s>{money(amount.unitPriceMinor * quantity)}</s>
                   </small>
@@ -246,6 +345,7 @@ export function OrderDetail(ctx: Context & { id: string }) {
   return (
     <div className="detail-page order-page" key={id}>
       <DetailHeader parent="Orders" title={o.number}>
+        {manager && <PrintButton data={data} orders={[o]} />}
         <Neighbors
           records={[...data.orders].sort((a, b) => b.placedAt - a.placedAt)}
           id={o._id}
@@ -253,6 +353,17 @@ export function OrderDetail(ctx: Context & { id: string }) {
           noun="order"
         />
       </DetailHeader>
+      {manager ? (
+        <TagEditor
+          data={data}
+          run={run}
+          system="orders"
+          ids={[o._id]}
+          tags={o.tags}
+        />
+      ) : (
+        <p>{o.tags?.join(" · ")}</p>
+      )}
       <div className="detail-grid">
         <div className="detail-main">
           <div>
@@ -269,22 +380,36 @@ export function OrderDetail(ctx: Context & { id: string }) {
             </Card>
           )}
           {jobs.map((job) => {
+            const local = job.mode === "pickup" || job.mode === "none";
             const assigned = data.fulfillmentOrderLines.filter(
               (l) => l.fulfillmentOrderId === job._id,
             );
-            const todo = assigned.filter(
-              (l) => l.quantity > l.fulfilledQuantity,
-            );
+            const todo = assigned
+              .filter((l) => l.quantity > l.fulfilledQuantity)
+              .map((line) => ({ ...line, ready: readyQuantity(data, line) }));
             return (
               <div key={job._id}>
                 <h2 className="order-heading">
                   <Package size={18} />
                   {t("Fulfillment")} <Badge text={job.status} />
+                  {job.status === "open" && todo.some((l) => l.ready > 0n) && (
+                    <PrintButton data={data} job={job} />
+                  )}
                 </h2>
                 <Card className="card">
                   <div className="order-location">
                     <MapPin size={16} />
-                    {data.locations.find((l) => l._id === job.locationId)?.name}
+                    {[
+                      data.locations.find((l) => l._id === job.locationId)
+                        ?.name,
+                      job.mode === "pickup"
+                        ? t("Store pickup")
+                        : job.mode === "none"
+                          ? t("No shipping required")
+                          : job.service,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </div>
                   {assigned.map((a) => {
                     const line = lines.find((l) => l._id === a.orderLineId);
@@ -294,9 +419,16 @@ export function OrderDetail(ctx: Context & { id: string }) {
                     .filter((f) => f.fulfillmentOrderId === job._id)
                     .map((f) => (
                       <div key={f._id} className="order-shipment">
+                        <PrintButton data={data} fulfillment={f} />
+                        {manager && !local && (
+                          <MailButton
+                            ctx={ctx}
+                            target={{ kind: "shipment", id: f._id }}
+                          />
+                        )}
                         <p>
                           <Truck size={16} />
-                          {f.carrier} · {f.trackingNumber} · {date(f.shippedAt)}
+                          {shipmentLabel(f)} · {date(f.shippedAt)}
                         </p>
                         {data.fulfillmentLines
                           .filter((l) => l.fulfillmentId === f._id)
@@ -313,80 +445,132 @@ export function OrderDetail(ctx: Context & { id: string }) {
                               </p>
                             );
                           })}
+                        {f.trackingState === "error" && (
+                          <p>{t("Tracking error")}</p>
+                        )}
+                        {f.deliveredAt !== undefined && (
+                          <p>
+                            {t("Delivered at")}{" "}
+                            {timestamp(f.deliveredAt, locale)}
+                          </p>
+                        )}
                         {data.trackingEvents
                           .filter((t) => t.fulfillmentId === f._id)
-                          .map((t) => (
-                            <p key={t._id}>
-                              {date(t.occurredAt)} · {t.description} {t.place}
+                          .sort((a, b) => b.occurredAt - a.occurredAt)
+                          .map((e) => (
+                            <p key={e._id}>
+                              {timestamp(e.occurredAt, locale)} ·{" "}
+                              {t(trackingLabels[e.status])} · {e.description}{" "}
+                              {e.place}
                             </p>
                           ))}
+                        {f.trackingProvider === "manual" &&
+                          (!job.mode || job.mode === "shipping") && (
+                            <TrackingForm shipment={f} run={run} />
+                          )}
                       </div>
                     ))}
-                  {job.status === "open" && (
-                    <Action
-                      key={todo.map((l) => l.fulfilledQuantity).join(",")}
-                      label="Ship items"
-                      submit={(v, requestKey) =>
-                        run(api.admin.ship, {
-                          fulfillmentOrderId: job._id,
-                          requestKey,
-                          carrier: v("carrier"),
-                          trackingNumber: v("tracking"),
-                          lines: todo
-                            .map((l) => ({
-                              fulfillmentOrderLineId: l._id,
-                              quantity: BigInt(v(l._id)),
-                            }))
-                            .filter((l) => l.quantity > 0n),
-                        })
-                      }
-                    >
-                      <div className="shipment-fields">
-                        {todo.map((l) => (
-                          <Field key={l._id}>
-                            <FieldLabel htmlFor={`shipment-quantity-${l._id}`}>
-                              {lines.find((x) => x._id === l.orderLineId)?.sku}{" "}
-                              ·{" "}
-                              {t("Quantity ({count} remaining)", {
-                                count: String(l.quantity - l.fulfilledQuantity),
-                              })}
-                            </FieldLabel>
-                            <Input
-                              id={`shipment-quantity-${l._id}`}
-                              type="number"
-                              name={l._id}
-                              required
-                              min="0"
-                              max={String(l.quantity - l.fulfilledQuantity)}
-                              defaultValue={String(
-                                l.quantity - l.fulfilledQuantity,
+                  {job.status === "open" &&
+                    (todo.every((l) => !l.ready) ? (
+                      <p>{t("Awaiting stock")}</p>
+                    ) : (
+                      <Action
+                        key={todo
+                          .map((l) =>
+                            [l._id, l.fulfilledQuantity, l.ready].join(":"),
+                          )
+                          .join(",")}
+                        label={
+                          job.mode === "pickup"
+                            ? "Confirm pickup"
+                            : job.mode === "none"
+                              ? "Confirm fulfillment"
+                              : "Ship items"
+                        }
+                        submit={(v, requestKey) =>
+                          run(api.admin.ship, {
+                            fulfillmentOrderId: job._id,
+                            requestKey,
+                            carrier: v("carrier"),
+                            trackingNumber: v("tracking"),
+                            lines: todo
+                              .map((l) => ({
+                                fulfillmentOrderLineId: l._id,
+                                quantity: BigInt(v(l._id)),
+                              }))
+                              .filter((l) => l.quantity > 0n),
+                          })
+                        }
+                      >
+                        <div className="shipment-fields">
+                          {todo.map((l) => (
+                            <Field key={l._id}>
+                              <FieldLabel
+                                htmlFor={`shipment-quantity-${l._id}`}
+                              >
+                                {
+                                  lines.find((x) => x._id === l.orderLineId)
+                                    ?.sku
+                                }{" "}
+                                ·{" "}
+                                {t("Quantity ({count} remaining)", {
+                                  count: String(
+                                    l.quantity - l.fulfilledQuantity,
+                                  ),
+                                })}
+                              </FieldLabel>
+                              {l.ready < l.quantity - l.fulfilledQuantity && (
+                                <small>
+                                  {t(
+                                    "{count} on backorder. Replenish before fulfilling.",
+                                    {
+                                      count:
+                                        l.quantity -
+                                        l.fulfilledQuantity -
+                                        l.ready,
+                                    },
+                                  )}
+                                </small>
                               )}
-                            />
-                          </Field>
-                        ))}
-                        <Field>
-                          <FieldLabel htmlFor={`carrier-${job._id}`}>
-                            {t("Carrier")}
-                          </FieldLabel>
-                          <Input
-                            id={`carrier-${job._id}`}
-                            required
-                            name="carrier"
-                          />
-                        </Field>
-                        <Field>
-                          <FieldLabel htmlFor={`tracking-${job._id}`}>
-                            {t("Tracking number")}
-                          </FieldLabel>
-                          <Input
-                            id={`tracking-${job._id}`}
-                            required
-                            name="tracking"
-                          />
-                        </Field>
-                      </div>
-                    </Action>
-                  )}
+                              <Input
+                                id={`shipment-quantity-${l._id}`}
+                                type="number"
+                                name={l._id}
+                                required
+                                min="0"
+                                max={String(l.ready)}
+                                readOnly={!l.ready}
+                                defaultValue={String(l.ready)}
+                              />
+                            </Field>
+                          ))}
+                          {!local && (
+                            <>
+                              <Field>
+                                <FieldLabel htmlFor={`carrier-${job._id}`}>
+                                  {t("Carrier")}
+                                </FieldLabel>
+                                <Input
+                                  id={`carrier-${job._id}`}
+                                  required
+                                  name="carrier"
+                                />
+                              </Field>
+                              <Field>
+                                <FieldLabel htmlFor={`tracking-${job._id}`}>
+                                  {t("Tracking number")}
+                                </FieldLabel>
+                                <Input
+                                  id={`tracking-${job._id}`}
+                                  required
+                                  name="tracking"
+                                />
+                              </Field>
+                            </>
+                          )}
+                        </div>
+                      </Action>
+                    ))}
                 </Card>
               </div>
             );
@@ -409,6 +593,12 @@ export function OrderDetail(ctx: Context & { id: string }) {
                     <p>
                       {t("Shipping")} <span>{money(o.shippingMinor)}</span>
                     </p>
+                    {!!o.taxMinor && (
+                      <p>
+                        {t("Tax")}
+                        <span>{money(o.taxMinor)}</span>
+                      </p>
+                    )}
                     <p>
                       <strong>{t("Total")}</strong>
                       <strong>
@@ -434,14 +624,18 @@ export function OrderDetail(ctx: Context & { id: string }) {
                   )}
                 </Card>
               </div>
+              <ServiceHistory
+                data={data}
+                actions={data.serviceActions.filter((a) => a.orderId === id)}
+              />
               <Refunds
                 {...ctx}
+                money={money}
                 order={o}
-                paid={paid}
                 amounts={amounts}
                 lines={lines}
               />
-              {o.status === "open" && !shipments.length && (
+              {canCancel(data, o) && (
                 <Disclosure label={t("Cancel order")}>
                   <Action
                     label="Confirm cancellation"
@@ -449,7 +643,7 @@ export function OrderDetail(ctx: Context & { id: string }) {
                     submit={(v, requestKey) =>
                       run(api.service.cancel, {
                         orderId: o._id,
-                        reason: v("reason"),
+                        ...serviceNotes(v, "cancellation"),
                         requestKey,
                       })
                     }
@@ -458,8 +652,13 @@ export function OrderDetail(ctx: Context & { id: string }) {
                       <FieldLabel htmlFor="cancellation-reason">
                         {t("Cancellation reason")}
                       </FieldLabel>
-                      <Input id="cancellation-reason" required name="reason" />
+                      <Input
+                        id="cancellation-reason"
+                        required
+                        name="cancellation-reason"
+                      />
                     </Field>
+                    <PublicNote prefix="cancellation" />
                     <small>
                       {t(
                         "Releases reserved inventory and refunds eligible payments.",
@@ -477,26 +676,28 @@ export function OrderDetail(ctx: Context & { id: string }) {
             {manager && <p>{o.email}</p>}
             <p>{addr.phone}</p>
           </div>
-          <div>
-            <h2>{t("Shipping address")}</h2>
-            <p>
-              {addr.recipient}
-              <br />
-              {addr.line1}
-              <br />
-              {addr.line2 && (
-                <>
-                  {addr.line2}
-                  <br />
-                </>
-              )}
-              {[addr.city, addr.region, addr.postalCode]
-                .filter(Boolean)
-                .join(", ")}
-              <br />
-              {addr.countryCode}
-            </p>
-          </div>
+          {lines.some((line) => line.requiresShipping !== false) && (
+            <div>
+              <h2>{t("Shipping address")}</h2>
+              <p>
+                {addr.recipient}
+                <br />
+                {addr.line1}
+                <br />
+                {addr.line2 && (
+                  <>
+                    {addr.line2}
+                    <br />
+                  </>
+                )}
+                {[addr.city, addr.region, addr.postalCode]
+                  .filter(Boolean)
+                  .join(", ")}
+                <br />
+                {addr.countryCode}
+              </p>
+            </div>
+          )}
           <div>
             <h2>{t("Timeline")}</h2>
             <ol className="order-timeline">
@@ -515,24 +716,21 @@ export function OrderDetail(ctx: Context & { id: string }) {
 }
 
 function Refunds({
+  action,
   data,
   run,
   money,
   order: o,
-  paid,
   amounts,
   lines,
 }: Context & {
   order: Order;
-  paid: boolean;
   amounts: Doc<"orderAmountItems">[];
   lines: Doc<"orderLines">[];
 }) {
   const { t } = useI18n();
   const refunds = data.refunds.filter((r) => r.orderId === o._id);
-  const available = paid
-    ? amounts.filter((a) => a.netMinor > a.reservedMinor + a.refundedMinor)
-    : [];
+  const available = refundOptions(data, o);
   if (!refunds.length && !available.length) return null;
   return (
     <div>
@@ -554,6 +752,35 @@ function Refunds({
             <p>
               {r.reason} · {money(r.totalMinor)} <Badge text={r.status} />
             </p>
+            {r.status === "settled" && (
+              <MailButton
+                ctx={{ action }}
+                target={{ kind: "refund", id: r._id }}
+              />
+            )}
+            {data.refundLines
+              .filter((l) => l.refundId === r._id)
+              .map((l) => {
+                const item = amounts.find((a) => a._id === l.amountItemId);
+                const line = lines.find((x) => x._id === item?.orderLineId);
+                const source = data.returnLines.find(
+                  (x) => x._id === l.returnLineId,
+                );
+                return (
+                  <p key={l._id} className="break-words">
+                    {line
+                      ? String(l.quantity) + " × " + line.sku
+                      : t("shipping")}{" "}
+                    · {money(l.amountMinor)}{" "}
+                    {source && (
+                      <>
+                        {" "}
+                        · {t("Linked return")} · {source.reason} · {source._id}
+                      </>
+                    )}
+                  </p>
+                );
+              })}
             {r.status === "reserved" && failed.length > 0 && (
               <>
                 {failed.map((a) => (
@@ -599,112 +826,38 @@ function Refunds({
           </div>
         );
       })}
-      {available.map((a) => {
-        const remaining = a.netMinor - a.reservedMinor - a.refundedMinor;
-        const line = lines.find((l) => l._id === a.orderLineId);
-        const returns = data.returnLines.filter((r) => {
-          const f = data.fulfillmentLines.find(
-            (f) => f._id === r.fulfillmentLineId,
-          );
-          return (
-            line &&
-            data.fulfillmentOrderLines.some(
-              (l) =>
-                l._id === f?.fulfillmentOrderLineId &&
-                l.orderLineId === line._id,
-            ) &&
-            data.returns.some(
-              (x) => x._id === r.returnId && x.status === "received",
-            )
-          );
-        });
-        return (
-          <Disclosure
-            key={a._id}
-            label={t("Refund {item} · {amount} available", {
-              item: line?.sku ?? t("shipping"),
-              amount: money(remaining),
-            })}
+      {available.length > 0 && (
+        <Disclosure
+          label={t("Refund {items}", {
+            items: available
+              .map((x) => x.line?.sku ?? t("shipping"))
+              .join(", "),
+          })}
+        >
+          <Action
+            key={available.map((x) => x.id + ":" + x.amount).join(",")}
+            danger
+            label="Issue refund"
+            submit={(v, requestKey) =>
+              run(api.service.refund, {
+                orderId: o._id,
+                requestKey,
+                ...serviceNotes(v, "refund"),
+                lines: refundLines(available, v),
+              })
+            }
           >
-            <Action
-              label="Issue refund"
-              danger
-              submit={(v, requestKey) => {
-                const source = returns.find((r) => r._id === v("return"));
-                return run(api.service.refund, {
-                  orderId: o._id,
-                  reason: v("reason"),
-                  requestKey,
-                  lines: [
-                    {
-                      amountItemId: a._id,
-                      ...(line
-                        ? { quantity: BigInt(v("qty")) }
-                        : { amountMinor: minor(v("amount")) }),
-                      ...(source ? { returnLineId: source._id } : {}),
-                    },
-                  ],
-                });
-              }}
-            >
-              {line ? (
-                <Field>
-                  <FieldLabel htmlFor={`refund-quantity-${a._id}`}>
-                    {t("Quantity")}
-                  </FieldLabel>
-                  <Input
-                    id={`refund-quantity-${a._id}`}
-                    type="number"
-                    min="1"
-                    max={String(line.quantity)}
-                    defaultValue="1"
-                    name="qty"
-                    required
-                  />
-                </Field>
-              ) : (
-                <Field>
-                  <FieldLabel htmlFor={`refund-amount-${a._id}`}>
-                    {t("Amount")}
-                  </FieldLabel>
-                  <Input
-                    id={`refund-amount-${a._id}`}
-                    type="number"
-                    step=".01"
-                    min=".01"
-                    max={decimal(remaining)}
-                    name="amount"
-                    required
-                  />
-                </Field>
-              )}
-              {returns.length > 0 && (
-                <Field>
-                  <FieldLabel htmlFor={`refund-return-${a._id}`}>
-                    {t("Returned items")}
-                  </FieldLabel>
-                  <NativeSelect id={`refund-return-${a._id}`} name="return">
-                    <NativeSelectOption value="">
-                      {t("No linked return")}
-                    </NativeSelectOption>
-                    {returns.map((r) => (
-                      <NativeSelectOption key={r._id} value={r._id}>
-                        {r.quantity} × {r.reason}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                </Field>
-              )}
-              <Field>
-                <FieldLabel htmlFor={`refund-reason-${a._id}`}>
-                  {t("Refund reason")}
-                </FieldLabel>
-                <Input id={`refund-reason-${a._id}`} name="reason" required />
-              </Field>
-            </Action>
-          </Disclosure>
-        );
-      })}
+            <RefundFields options={available} money={money} />
+            <Field>
+              <FieldLabel htmlFor="refund-reason">
+                {t("Refund reason")}
+              </FieldLabel>
+              <Input id="refund-reason" name="refund-reason" required />
+            </Field>
+            <PublicNote prefix="refund" />
+          </Action>
+        </Disclosure>
+      )}
     </div>
   );
 }
@@ -719,6 +872,14 @@ function timestamp(value: number, locale: string) {
 export function Returns({ data, run }: Context) {
   const { t, date } = useI18n();
   const pending = queryParam("status") === "pending";
+  const sourceLine = (line: Doc<"returnLines">) => {
+    const shipped = data.fulfillmentLines.find(
+      (x) => x._id === line.fulfillmentLineId,
+    );
+    return data.fulfillmentOrderLines.find(
+      (x) => x._id === shipped?.fulfillmentOrderLineId,
+    );
+  };
   const order = (id: string) => data.orders.find((o) => o._id === id);
   return (
     <List
@@ -745,23 +906,41 @@ export function Returns({ data, run }: Context) {
             {data.returnLines
               .filter((l) => l.returnId === r._id)
               .map((l) => {
-                const f = data.fulfillmentLines.find(
-                  (x) => x._id === l.fulfillmentLineId,
-                );
-                const job = data.fulfillmentOrderLines.find(
-                  (x) => x._id === f?.fulfillmentOrderLineId,
+                const job = sourceLine(l);
+                const item = data.orderLines.find(
+                  (x) => x._id === job?.orderLineId,
                 );
                 return (
                   <p key={l._id}>
-                    {l.quantity} ×{" "}
-                    {
-                      data.orderLines.find((x) => x._id === job?.orderLineId)
-                        ?.sku
-                    }{" "}
-                    · {l.reason}
+                    {l.quantity} × {item?.sku} · {l.reason}{" "}
+                    {l.restockedQuantity !== undefined && (
+                      <>
+                        {" "}
+                        ·{" "}
+                        {t("Restocked: {count}", {
+                          count: l.restockedQuantity,
+                        })}
+                      </>
+                    )}
+                    {item?.bundle?.map((part) => (
+                      <small key={part.variantId}>
+                        {" "}
+                        · {part.sku} × {part.quantity * l.quantity}
+                      </small>
+                    ))}
                   </p>
                 );
               })}
+            {r.evidence && (
+              <details>
+                <summary>{r.evidence.name}</summary>
+                <img
+                  src={r.evidence.data}
+                  alt={r.evidence.name}
+                  className="max-h-72 max-w-full"
+                />
+              </details>
+            )}
           </TableCell>
           <TableCell className="return-action">
             {r.receivedAt ? (
@@ -810,25 +989,32 @@ export function Returns({ data, run }: Context) {
                 >
                   {data.returnLines
                     .filter((l) => l.returnId === r._id)
-                    .map((line, i) => (
-                      <Field key={line._id}>
-                        <FieldLabel htmlFor={`restock-${line._id}`}>
-                          {t("Restock · Line {line} (max {count})", {
-                            line: i + 1,
-                            count: String(line.quantity),
-                          })}
-                        </FieldLabel>
-                        <Input
-                          id={`restock-${line._id}`}
-                          type="number"
-                          required
-                          min="0"
-                          max={String(line.quantity)}
-                          name={line._id}
-                          defaultValue="0"
-                        />
-                      </Field>
-                    ))}
+                    .map((line, i) => {
+                      const max = sourceLine(line)?.untracked
+                        ? 0n
+                        : line.quantity;
+                      return (
+                        <Field key={line._id}>
+                          <FieldLabel htmlFor={`restock-${line._id}`}>
+                            {t("Restock · Line {line} (max {count})", {
+                              line: i + 1,
+                              count: String(max),
+                            })}
+                          </FieldLabel>
+                          <Input
+                            id={`restock-${line._id}`}
+                            type="number"
+                            required
+                            min="0"
+                            max={String(max)}
+                            readOnly={!max}
+                            name={line._id}
+                            defaultValue="0"
+                          />
+                          {!max && <small>{t("Not tracked")}</small>}
+                        </Field>
+                      );
+                    })}
                 </Action>
               )
             )}
@@ -847,5 +1033,92 @@ export function Returns({ data, run }: Context) {
         </NativeSelectOption>
       </NativeSelect>
     </List>
+  );
+}
+
+const trackingLabels = {
+  inTransit: "In transit",
+  outForDelivery: "Out for delivery",
+  delivered: "Delivered",
+  exception: "Delivery exception",
+  returned: "Returned to sender",
+};
+function TrackingForm({
+  shipment,
+  run,
+}: {
+  shipment: Doc<"fulfillments">;
+  run: Context["run"];
+}) {
+  const { t } = useI18n();
+  const id = shipment._id;
+  const now = new Date();
+  return (
+    <Disclosure label={t("Add tracking event")}>
+      <Action
+        label="Save tracking event"
+        submit={(v, eventKey) => {
+          const status = Object.keys(trackingLabels).find(
+            (key): key is keyof typeof trackingLabels => key === v("status"),
+          );
+          const occurredAt = new Date(v("time")).getTime();
+          if (
+            !status ||
+            !Number.isFinite(occurredAt) ||
+            occurredAt < shipment.shippedAt ||
+            occurredAt > Date.now()
+          )
+            throw Error("Invalid tracking event");
+          return run(api.tracking.recordManual, {
+            fulfillmentId: id,
+            event: {
+              eventKey,
+              status,
+              occurredAt,
+              description: v("description"),
+              ...(v("place") ? { place: v("place") } : {}),
+            },
+          });
+        }}
+      >
+        <Field>
+          <FieldLabel htmlFor={"status-" + id}>
+            {t("Tracking status")}
+          </FieldLabel>
+          <NativeSelect id={"status-" + id} name="status">
+            {Object.entries(trackingLabels).map(([key, label]) => (
+              <NativeSelectOption key={key} value={key}>
+                {t(label)}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor={"time-" + id}>{t("Event time")}</FieldLabel>
+          <Input
+            id={"time-" + id}
+            name="time"
+            type="datetime-local"
+            step="any"
+            defaultValue={new Date(
+              now.getTime() - now.getTimezoneOffset() * 60000,
+            )
+              .toISOString()
+              .slice(0, -1)}
+            required
+          />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor={"description-" + id}>
+            {t("Description")}
+          </FieldLabel>
+          <Input id={"description-" + id} name="description" required />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor={"place-" + id}>{t("Place")}</FieldLabel>
+          <Input id={"place-" + id} name="place" />
+        </Field>
+      </Action>
+    </Disclosure>
   );
 }

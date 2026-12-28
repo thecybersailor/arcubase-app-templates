@@ -185,10 +185,28 @@ test("mixed payments and refunds preserve rounding, reserved amounts and ledger 
   )
   assert.equal(rows("orderAmountItems")[0].refundedMinor, 9999n)
   assert.ok(rows("serviceActions").every((a) => a.status === "succeeded"))
+  const audit = (await call("manager", "admin.snapshot")).audit
+  for (const [key, name] of [
+    ["return", "service.refund"],
+    ["cancel", "service.cancel"],
+  ]) {
+    const events = audit.filter((entry: any) => entry.requestId === key)
+    assert.deepEqual(events.map((entry: any) => entry.result).sort(), ["processing", "success"])
+    assert.ok(
+      events.every(
+        (entry: any) => entry.action === name && entry.actorId === rows("staffMembers")[0]._id,
+      ),
+    )
+  }
 })
 
 test("failed external refunds can be retried once, or voided before any payout succeeds", async () => {
-  const { call, rows, pay, orderId, amountItemId, resolve } = await fixture()
+  const { call, rows, pay, orderId, amountItemId, resolve, db } = await fixture()
+  const reviewer = await db.insert("staffMembers", {
+    identity: "reviewer",
+    role: "manager",
+    active: true,
+  })
   await call("buyer", "payments.pay", { ...pay, walletMinor: 0n })
   await call("manager", "payments.resolve", resolve(rows("orderTransactions")[0], "sale"))
   const args = {
@@ -208,8 +226,14 @@ test("failed external refunds can be retried once, or voided before any payout s
   const retried = rows("orderTransactions")[2]
   assert.notEqual(retried.requestKey, tx.requestKey)
   await call("manager", "payments.resolve", resolve(retried, "refund", "failed"))
-  await call("manager", "payments.voidRefund", { refundId })
+  await call("reviewer", "payments.voidRefund", { refundId })
   assert.equal(rows("serviceActions")[0].status, "failed")
+  const events = (await call("manager", "admin.snapshot")).audit.filter(
+    (entry: any) => entry.action === "service.refund",
+  )
+  assert.deepEqual(events.map((entry: any) => entry.result).sort(), ["failed", "processing"])
+  assert.ok(events.every((entry: any) => entry.requestId === args.requestKey))
+  assert.equal(events.find((entry: any) => entry.result === "failed").actorId, reviewer)
   assert.equal(rows("orderAmountItems")[0].reservedMinor, 0n)
   await assert.rejects(call("manager", "payments.retryRefund", retry))
 })

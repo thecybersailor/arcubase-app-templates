@@ -3,7 +3,7 @@ import { createTestEnv } from "./harness.js";
 import type { Doc, TableNames } from "../arcubase/_generated/dataModel.js";
 
 export async function setup() {
-  const { call, rows, db } = createTestEnv();
+  const { call, rows, db, component } = createTestEnv();
   await call("console", "demo.seed");
   const write = async (
     action: string,
@@ -131,6 +131,7 @@ export async function setup() {
     rows(table).find((row) => row._id === id)!;
   return {
     call,
+    component,
     rows,
     db,
     write,

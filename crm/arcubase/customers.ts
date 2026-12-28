@@ -77,7 +77,9 @@ export const list = query({
 
     out.sort((a, b) => b.updatedAt - a.updatedAt);
     if (!out.length) return [];
-    const tags = await ctx.runQuery(components.customerTags.api.getMany, {
+    const tags = await ctx.runQuery(components.tags.api.getMany, {
+      system: "customers",
+      order: "assigned",
       targetIds: out.map((row) => row._id),
     });
     return out.map((row, index) => ({ ...row, tags: tags[index] }))
@@ -96,7 +98,7 @@ export const get = query({
     assertOwnerInScope(scope, customer.ownerMemberId);
 
     const [tags, contacts, linkedLeads, activities, notes, memberMap, canReadLead] = await Promise.all([
-      ctx.runQuery(components.customerTags.api.get, { targetId: customer._id }),
+      ctx.runQuery(components.tags.api.get, { system: "customers", targetId: customer._id, order: "assigned" }),
       ctx.db
         .query("contacts")
         .withIndex("by_customer", (q) => q.eq("customerId", customer._id))
@@ -196,7 +198,7 @@ export const create = mutation({
     });
 
     if (args.tags && args.tags.length > 0) {
-      await ctx.runMutation(components.customerTags.api.set, { targetId: customerId, tags: args.tags });
+      await ctx.runMutation(components.tags.api.set, { system: "customers", targetId: customerId, tags: args.tags });
     }
 
     if (args.primaryContact) {
@@ -254,7 +256,7 @@ export const update = mutation({
 
     await ctx.db.patch("customers", args.customerId, patch);
     if (args.tags !== undefined) {
-      await ctx.runMutation(components.customerTags.api.set, { targetId: args.customerId, tags: args.tags });
+      await ctx.runMutation(components.tags.api.set, { system: "customers", targetId: args.customerId, tags: args.tags });
     }
     return { customerId: args.customerId };
   },
@@ -282,7 +284,7 @@ export const remove = mutation({
       throw businessError("该客户仍有关联的线索或商机，禁止删除");
     }
 
-    await ctx.runMutation(components.customerTags.api.set, { targetId: args.customerId, tags: [] });
+    await ctx.runMutation(components.tags.api.set, { system: "customers", targetId: args.customerId, tags: [] });
     const [contacts, activities, notes] = await Promise.all([
       ctx.db
         .query("contacts")

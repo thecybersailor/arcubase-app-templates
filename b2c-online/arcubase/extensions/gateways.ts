@@ -4,6 +4,7 @@ import { defineRetailExtensions } from "../lib/commerce/index.js"
 // Register merchant adapters here. Existing operations keep their recorded provider.
 export const defaultProvider: string = "manual"
 const adapters: PaymentGateway[] = []
+export const gatewayCodes = adapters.map((adapter) => adapter.code)
 if (adapters.some((g) => ["manual", "internal"].includes(g.code)))
   throw Error("Reserved payment provider")
 export const { gateway } = defineRetailExtensions({

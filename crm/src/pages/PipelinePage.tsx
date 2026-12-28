@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n.js";
 import { PageHeader, Panel, Toolbar } from "../components/workspace-layout.js";
 import { NativeSelect } from "../components/ui/native-select.js";
 import {
@@ -14,7 +15,14 @@ import { Kanban, List, Plus } from "lucide-react";
 import { api } from "../../arcubase/_generated/api.js";
 import type { Id } from "../../arcubase/_generated/dataModel.js";
 import type { ActiveSession } from "../components/AuthGate.js";
-import { Badge, Button, DeniedState, EmptyState, SearchField } from "../components/ui.js";
+import {
+  type ToastText,
+  Badge,
+  Button,
+  DeniedState,
+  EmptyState,
+  SearchField,
+} from "../components/ui.js";
 import { STATUS_META, errorMessage, formatMoney } from "../lib/format.js";
 
 export function PipelinePage({
@@ -26,8 +34,9 @@ export function PipelinePage({
   session: ActiveSession;
   onOpenLead: (id: Id<"leads">) => void;
   onOpenCreate: () => void;
-  onNotify: (type: "success" | "error", text: string) => void;
+  onNotify: (type: "success" | "error", text: ToastText) => void;
 }) {
+  const { t, locale } = useI18n();
   const [view, setView] = useState<"board" | "list">("board");
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<"open" | "won" | "lost" | "">("open");
@@ -57,28 +66,28 @@ export function PipelinePage({
 
   const toolbar = (
     <Toolbar>
-      <SearchField placeholder="搜索商机/客户…" value={q} onChange={setQ} />
+      <SearchField placeholder={t("搜索商机/客户…")} value={q} onChange={setQ} />
       <NativeSelect
         size="sm"
-        aria-label="商机状态"
+        aria-label={t("商机状态")}
         className="shadow-none"
         value={status}
         onChange={(e) => setStatus(e.target.value as typeof status)}
       >
-        <option value="open">进行中</option>
-        <option value="won">已赢单</option>
-        <option value="lost">已丢单</option>
-        <option value="">全部状态</option>
+        <option value="open">{t("进行中")}</option>
+        <option value="won">{t("已赢单")}</option>
+        <option value="lost">{t("已丢单")}</option>
+        <option value="">{t("全部状态")}</option>
       </NativeSelect>
       <div
         className="ml-auto inline-flex rounded-full bg-muted p-0.5"
         role="group"
-        aria-label="商机视图"
+        aria-label={t("商机视图")}
       >
         <Button
           size="icon-sm"
           variant="ghost"
-          aria-label="看板视图"
+          aria-label={t("看板视图")}
           aria-pressed={view === "board"}
           className="size-7 text-muted-foreground aria-pressed:bg-white aria-pressed:text-foreground aria-pressed:shadow-xs"
           onClick={() => setView("board")}
@@ -88,7 +97,7 @@ export function PipelinePage({
         <Button
           size="icon-sm"
           variant="ghost"
-          aria-label="列表视图"
+          aria-label={t("列表视图")}
           aria-pressed={view === "list"}
           className="size-7 text-muted-foreground aria-pressed:bg-white aria-pressed:text-foreground aria-pressed:shadow-xs"
           onClick={() => setView("list")}
@@ -101,13 +110,19 @@ export function PipelinePage({
   return (
     <>
       <PageHeader
-        title="销售管道"
-        description={`共 ${items.length} 条商机 · 合计 ${formatMoney(items.reduce((s, i) => s + i.expectedAmount, 0))}`}
+        title={t("销售管道")}
+        description={t("共 {count} 条商机 · 合计 {total}", {
+          count: items.length,
+          total: formatMoney(
+            locale,
+            items.reduce((s, i) => s + i.expectedAmount, 0),
+          ),
+        })}
         actions={
           canCreate && (
             <Button size="sm" onClick={onOpenCreate}>
               <Plus className="size-3.5" />
-              新建商机
+              {t("新建商机")}
             </Button>
           )
         }
@@ -137,7 +152,7 @@ export function PipelinePage({
                         expectedStageId: current.stageId,
                         toStageId: stage._id,
                       });
-                      onNotify("success", `已推进至「${stage.name}」`);
+                      onNotify("success", (t) => t("已推进至「{stage}」", { stage: stage.name }));
                     } catch (err) {
                       onNotify("error", errorMessage(err));
                     }
@@ -154,11 +169,13 @@ export function PipelinePage({
                         {colItems.length}
                       </span>
                     </h2>
-                    <Badge className="bg-white" title="默认成交概率">
+                    <Badge className="bg-white" title={t("默认成交概率")}>
                       {stage.defaultProbability}%
                     </Badge>
                   </div>
-                  <p className="mb-3 px-2 text-xs text-muted-foreground">{formatMoney(colSum)}</p>
+                  <p className="mb-3 px-2 text-xs text-muted-foreground">
+                    {formatMoney(locale, colSum)}
+                  </p>
                   <div className="space-y-2">
                     {colItems.map((item) => (
                       <button
@@ -178,12 +195,12 @@ export function PipelinePage({
                           </span>
                           {item.pendingTransferProcessId && (
                             <Badge className="border-amber-200 bg-amber-50 text-amber-700">
-                              转移中
+                              {t("转移中")}
                             </Badge>
                           )}
                         </span>
                         <span className="mt-1 block truncate text-xs text-muted-foreground">
-                          {item.customerName || item.companyName || "未关联客户"}
+                          {item.customerName || item.companyName || t("未关联客户")}
                         </span>
                         {item.tags.length > 0 && (
                           <span className="mt-3 flex flex-wrap gap-1">
@@ -198,7 +215,9 @@ export function PipelinePage({
                           </span>
                         )}
                         <span className="mt-3 flex items-center justify-between gap-2 border-t border-stone-100 pt-3">
-                          <span className="font-semibold">{formatMoney(item.expectedAmount)}</span>
+                          <span className="font-semibold">
+                            {formatMoney(locale, item.expectedAmount)}
+                          </span>
                           <span className="truncate text-xs text-muted-foreground">
                             {item.ownerName}
                           </span>
@@ -208,8 +227,8 @@ export function PipelinePage({
                     {colItems.length === 0 && (
                       <div className="rounded-xl border border-dashed border-stone-300 py-6 text-center text-xs text-muted-foreground">
                         {canWrite && (status === "open" || !status)
-                          ? "拖拽商机至此阶段"
-                          : "暂无商机"}
+                          ? t("拖拽商机至此阶段")
+                          : t("暂无商机")}
                       </div>
                     )}
                   </div>
@@ -222,17 +241,17 @@ export function PipelinePage({
         <Panel>
           {toolbar}
           {items.length === 0 ? (
-            <EmptyState title="暂无符合条件的商机" />
+            <EmptyState title={t("暂无符合条件的商机")} />
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>商机名称</TableHead>
-                  <TableHead>客户</TableHead>
-                  <TableHead>阶段</TableHead>
-                  <TableHead>状态</TableHead>
-                  <TableHead className="text-right">预计金额</TableHead>
-                  <TableHead>负责人</TableHead>
+                  <TableHead>{t("商机名称")}</TableHead>
+                  <TableHead>{t("客户")}</TableHead>
+                  <TableHead>{t("阶段")}</TableHead>
+                  <TableHead>{t("状态")}</TableHead>
+                  <TableHead className="text-right">{t("预计金额")}</TableHead>
+                  <TableHead>{t("负责人")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -249,11 +268,11 @@ export function PipelinePage({
                     <TableCell>{item.stageName || "-"}</TableCell>
                     <TableCell>
                       <Badge className={STATUS_META[item.status]?.cls}>
-                        {STATUS_META[item.status]?.label}
+                        {t(STATUS_META[item.status]?.label ?? item.status)}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right font-semibold">
-                      {formatMoney(item.expectedAmount)}
+                      {formatMoney(locale, item.expectedAmount)}
                     </TableCell>
                     <TableCell className="text-stone-600">{item.ownerName}</TableCell>
                   </TableRow>

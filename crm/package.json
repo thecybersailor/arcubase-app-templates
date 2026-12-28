@@ -12,15 +12,15 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.backend.json --noEmit",
-    "test": "tsc -p tsconfig.backend.json --outDir .test-dist && node --test test/clients.test.mjs .test-dist/test/crm.test.js"
+    "test": "tsc -p tsconfig.backend.json --outDir .test-dist && node --test test/clients.test.mjs .test-dist/test/*.test.js"
   },
   "dependencies": {
-    "@arcubase-packages/auth-react": "0.1.6",
-    "@arcubase-packages/auth-service-ts": "0.1.5",
-    "@arcubase-packages/organization": "0.1.3",
-    "@arcubase-packages/permissions": "0.1.3",
-    "@arcubase-packages/tags": "0.1.3",
-    "@arcubase-packages/workflow": "0.1.3",
+    "@arcubase-packages/auth-react": "latest",
+    "@arcubase-packages/auth-service-ts": "latest",
+    "@arcubase-packages/organization": "latest",
+    "@arcubase-packages/permissions": "latest",
+    "@arcubase-packages/tags": "latest",
+    "@arcubase-packages/workflow": "latest",
     "arcubase": "0.1.28",
     "class-variance-authority": "0.7.1",
     "cn": "0.4.0",

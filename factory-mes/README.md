@@ -2,9 +2,23 @@
 
 A single-factory manufacturing execution system built on Arcubase. The [data model](arcubase/schema.ts) uses decimal strings for quantities and rates. The [backend](arcubase/mes.ts) resolves the signed-in member, checks permissions and handles retries by request ID.
 
+The [audit writer](arcubase/lib/audit.ts) records source `factory-mes`. [Operation execution](arcubase/mes.ts) marks completed operations as `success` and denied or refused operations as `failed`.
+
+## Interface language
+
+On the sign-in screen, in the desktop and [mobile workspaces](src/App.tsx), and at the [shop floor kiosk](src/Kiosk.tsx), select the user icon to open the menu and [choose a language](src/components/UserMenu.tsx). The menu indicates the current language.
+
+In the desktop sidebar and the mobile workspace, the [inbox bell and unread count](src/components/InboxButton.tsx) appear next to the account at the bottom left. In the mobile workspace, the user menu also opens **My reports** and offers **Sign out**. If the desktop sidebar is hidden, open the navigation menu first.
+
+The app saves the choice in this browser under `arcubase.factory-mes.locale`. With no saved preference, a Chinese browser locale selects Simplified Chinese. Other locales select English.
+
+The [interface labels](src/locales/app.ts) and [MCP authorization messages](src/locales/mcp.ts) change without a page reload. Names, notes and other business data keep their original text.
+
 ## Run a local factory
 
 Use Node.js 24, Chrome and a fresh Arcubase Local instance. Run these commands from the template directory and leave the backend running.
+
+The [package manifest](package.json) selects the `latest` tag for Arcubase libraries and components from the [public npm registry](.npmrc). Install the [locked versions](package-lock.json) in the template directory.
 
 ```sh
 npm ci

@@ -1,3 +1,5 @@
+import { errorMessage } from "./locales/messages";
+import { useI18n } from "./i18n";
 import { Label } from "./components/ui/label";
 import {
   createContext,
@@ -42,6 +44,8 @@ export function Modal({
   close: () => void;
   children: ReactNode;
 }) {
+  const { t: tr } = useI18n();
+
   const focus = useReturnFocus();
   const [error, setError] = useState("");
   useEffect(() => {
@@ -71,7 +75,7 @@ export function Modal({
         {children}
         {error && (
           <p className="dialog-error" role="alert">
-            {error}
+            {errorMessage(tr, error)}
           </p>
         )}
       </DialogContent>
@@ -92,6 +96,8 @@ export function useAsk() {
   return ask;
 }
 export function ConfirmationProvider({ children }: { children: ReactNode }) {
+  const { t: tr } = useI18n();
+
   const [request, setRequest] = useState<Request | null>(null);
   const focus = useReturnFocus();
   const ask: Ask = (message, label) =>
@@ -119,7 +125,7 @@ export function ConfirmationProvider({ children }: { children: ReactNode }) {
           >
             <DialogHeader>
               <DialogTitle>
-                {request.label ? "暂停作业" : "确认操作"}
+                {request.label ? tr("暂停作业") : tr("确认操作")}
               </DialogTitle>
               <DialogDescription>{request.message}</DialogDescription>
             </DialogHeader>
@@ -150,9 +156,9 @@ export function ConfirmationProvider({ children }: { children: ReactNode }) {
                   type="button"
                   onClick={() => finish(null)}
                 >
-                  取消
+                  {tr("取消")}
                 </Button>
-                <Button type="submit">确认</Button>
+                <Button type="submit">{tr("确认")}</Button>
               </DialogFooter>
             </form>
           </DialogContent>

@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n.js";
 import { PageHeader, Panel, Toolbar } from "../components/workspace-layout.js";
 import {
   Table,
@@ -27,6 +28,7 @@ export function LeadsPage({
   onOpenCreate: () => void;
   onOpenConvert: (id: Id<"leads">) => void;
 }) {
+  const { t, locale } = useI18n();
   const [q, setQ] = useState("");
   const canRead = Boolean(session.permissions["crm.lead.read"]?.allowed);
   const canCreate = Boolean(session.permissions["crm.lead.create"]?.allowed);
@@ -43,36 +45,39 @@ export function LeadsPage({
   return (
     <>
       <PageHeader
-        title="线索"
-        description="管理待甄别线索，支持一键转化为商机"
+        title={t("线索")}
+        description={t("管理待甄别线索，支持一键转化为商机")}
         actions={
           canCreate &&
           session.useLeads && (
             <Button size="sm" onClick={onOpenCreate}>
               <Plus className="h-3.5 w-3.5" />
-              新建线索
+              {t("新建线索")}
             </Button>
           )
         }
       />
       <Panel>
         <Toolbar>
-          <SearchField placeholder="搜索线索…" value={q} onChange={setQ} />
+          <SearchField placeholder={t("搜索线索…")} value={q} onChange={setQ} />
         </Toolbar>
 
         {items.length === 0 ? (
-          <EmptyState title="暂无线索记录" description="新建线索或从公海领取后将展示在这里" />
+          <EmptyState
+            title={t("暂无线索记录")}
+            description={t("新建线索或从公海领取后将展示在这里")}
+          />
         ) : (
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>线索标题</TableHead>
-                <TableHead>公司 / 联系人</TableHead>
-                <TableHead>来源</TableHead>
-                <TableHead className="text-right">预计金额</TableHead>
-                <TableHead>状态</TableHead>
-                <TableHead>负责人</TableHead>
-                <TableHead className="text-right">操作</TableHead>
+                <TableHead>{t("线索标题")}</TableHead>
+                <TableHead>{t("公司 / 联系人")}</TableHead>
+                <TableHead>{t("来源")}</TableHead>
+                <TableHead className="text-right">{t("预计金额")}</TableHead>
+                <TableHead>{t("状态")}</TableHead>
+                <TableHead>{t("负责人")}</TableHead>
+                <TableHead className="text-right">{t("操作")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -89,18 +94,18 @@ export function LeadsPage({
                   </TableCell>
                   <TableCell className="text-stone-500">{item.source || "-"}</TableCell>
                   <TableCell className="text-right font-semibold">
-                    {formatMoney(item.expectedAmount)}
+                    {formatMoney(locale, item.expectedAmount)}
                   </TableCell>
                   <TableCell>
                     <Badge className={STATUS_META[item.status]?.cls}>
-                      {STATUS_META[item.status]?.label}
+                      {t(STATUS_META[item.status]?.label ?? item.status)}
                     </Badge>
                   </TableCell>
                   <TableCell className="text-stone-600">{item.ownerName}</TableCell>
                   <TableCell className="text-right">
                     {item.status === "open" && canConvert && (
                       <Button variant="outline" size="sm" onClick={() => onOpenConvert(item._id)}>
-                        转为商机
+                        {t("转为商机")}
                         <ArrowRight className="h-3 w-3" />
                       </Button>
                     )}

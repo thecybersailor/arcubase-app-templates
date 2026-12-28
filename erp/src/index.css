@@ -93,6 +93,7 @@ small:not(.ws-side small) {
   flex-wrap: wrap;
 }
 .metric {
+  white-space: normal;
   height: 96px;
   display: flex;
   justify-content: space-between;
@@ -269,6 +270,7 @@ th:first-child {
   gap: 14px;
 }
 .actions {
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
   border-top: 1px solid #e7e5e4;
@@ -280,6 +282,7 @@ th:first-child {
   z-index: 3;
 }
 .notice {
+  overflow-wrap: anywhere;
   padding: 13px;
   border-radius: 8px;
   background: #fef1f0;

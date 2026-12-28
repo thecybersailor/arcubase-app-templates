@@ -1,3 +1,4 @@
+import { useI18n } from "./i18n";
 import { Button } from "./components/ui/button";
 import { Badge } from "./components/ui/badge";
 import { Label } from "./components/ui/label";
@@ -49,6 +50,8 @@ const supplyName = (d: Snapshot, key?: string) =>
   byId(d.partners, key)?.name ?? "—";
 const initialLine = () => ({ itemId: "", qty: "" });
 function Sales({ data: d, run, go }: Props) {
+  const { t: tr } = useI18n();
+
   const [open, set] = useState(false),
     [word, search] = useState(""),
     [lines, setLines] = useState([initialLine()]);
@@ -65,15 +68,15 @@ function Sales({ data: d, run, go }: Props) {
     )
     .sort((a, b) => b.order.orderDate - a.order.orderDate);
   const status = {
-    draft: "草稿",
-    confirmed: "已确认",
-    inProduction: "生产中",
-    done: "已完成",
-    cancelled: "已取消",
+    draft: tr("草稿"),
+    confirmed: tr("已确认"),
+    inProduction: tr("生产中"),
+    done: tr("已完成"),
+    cancelled: tr("已取消"),
   };
   return (
     <PagePanel
-      title="销售订单"
+      title={tr("销售订单")}
       actions={
         <>
           {has(d, "sales", "planner") && (
@@ -86,13 +89,13 @@ function Sales({ data: d, run, go }: Props) {
               }}
             >
               <Plus />
-              新建销售订单
+              {tr("新建销售订单")}
             </Button>
           )}
           {has(d, "planner") && (
             <Button variant="outline" onClick={() => go("/production/mrp")}>
               <Calculator />
-              需求计算
+              {tr("需求计算")}
             </Button>
           )}
         </>
@@ -103,7 +106,7 @@ function Sales({ data: d, run, go }: Props) {
         rows={rows}
         actions={
           <>
-            <Find value={word} set={search} hint="搜索单号、客户或产品" />
+            <Find value={word} set={search} hint={tr("搜索单号、客户或产品")} />
           </>
         }
         cols={[
@@ -125,7 +128,7 @@ function Sales({ data: d, run, go }: Props) {
         ]}
       />
       {open && (
-        <Modal title="新建销售订单" close={() => set(false)}>
+        <Modal title={tr("新建销售订单")} close={() => set(false)}>
           <form
             className="stack"
             onSubmit={(e) => {
@@ -142,7 +145,7 @@ function Sales({ data: d, run, go }: Props) {
             }}
           >
             <Label>
-              客户
+              {tr("客户")}
               <SelectField name="customerId" required>
                 {d.partners
                   .filter((p) => p.kind === "customer")
@@ -155,7 +158,7 @@ function Sales({ data: d, run, go }: Props) {
             </Label>
             <div className="fields">
               <Label>
-                交货日期
+                {tr("交货日期")}
                 <DateField
                   name="dueDate"
                   type="date"
@@ -164,7 +167,7 @@ function Sales({ data: d, run, go }: Props) {
                 />
               </Label>
               <Label>
-                优先级（10 最高）
+                {tr("优先级（10 最高）")}
                 <Input
                   name="priority"
                   type="number"
@@ -178,7 +181,7 @@ function Sales({ data: d, run, go }: Props) {
             {lines.map((l, i) => (
               <div className="toolbar" key={i}>
                 <Label>
-                  产品
+                  {tr("产品")}
                   <SelectField
                     required
                     value={l.itemId}
@@ -190,7 +193,7 @@ function Sales({ data: d, run, go }: Props) {
                       )
                     }
                   >
-                    <Choice value="">请选择产品</Choice>
+                    <Choice value="">{tr("请选择产品")}</Choice>
                     {d.items
                       .filter((v) => v.active)
                       .map((v) => (
@@ -201,7 +204,7 @@ function Sales({ data: d, run, go }: Props) {
                   </SelectField>
                 </Label>
                 <Label>
-                  订单数量
+                  {tr("订单数量")}
                   <Input
                     required
                     inputMode="decimal"
@@ -222,7 +225,7 @@ function Sales({ data: d, run, go }: Props) {
                     className="link"
                     onClick={() => setLines(lines.filter((_, k) => k !== i))}
                   >
-                    移除
+                    {tr("移除")}
                   </Button>
                 )}
               </div>
@@ -234,10 +237,10 @@ function Sales({ data: d, run, go }: Props) {
                 onClick={() => setLines([...lines, initialLine()])}
               >
                 <Plus />
-                添加产品
+                {tr("添加产品")}
               </Button>
               <Button variant="default" className="primary">
-                保存订单
+                {tr("保存订单")}
               </Button>
             </div>
           </form>
@@ -248,19 +251,21 @@ function Sales({ data: d, run, go }: Props) {
 }
 
 function Purchases({ data: d, run }: Props) {
+  const { t: tr } = useI18n();
+
   const [line, set] = useState<Doc<"purchaseOrderLines">>();
   const rows = d.purchaseOrderLines
     .map((l) => ({ ...l, order: byId(d.purchaseOrders, l.purchaseOrderId)! }))
     .filter((r) => r.order)
     .sort((a, b) => b.order.no.localeCompare(a.order.no));
   const states = {
-    open: "待收货",
-    partial: "部分收货",
-    received: "已收货",
-    cancelled: "已取消",
+    open: tr("待收货"),
+    partial: tr("部分收货"),
+    received: tr("已收货"),
+    cancelled: tr("已取消"),
   };
   return (
-    <PagePanel title="采购订单">
+    <PagePanel title={tr("采购订单")}>
       <Table
         title="采购订单"
         rows={rows}
@@ -283,7 +288,7 @@ function Purchases({ data: d, run }: Props) {
                   className="link"
                   onClick={() => set(r)}
                 >
-                  收货入库
+                  {tr("收货入库")}
                 </Button>
               ) : (
                 "—"
@@ -292,7 +297,7 @@ function Purchases({ data: d, run }: Props) {
         ]}
       />
       {line && (
-        <Modal title="采购收货" close={() => set(undefined)}>
+        <Modal title={tr("采购收货")} close={() => set(undefined)}>
           <form
             className="stack"
             onSubmit={(e) => {
@@ -307,14 +312,14 @@ function Purchases({ data: d, run }: Props) {
           >
             <strong>{label(d, line.itemId)}</strong>
             <span>
-              收货仓库 ·{" "}
+              {tr("收货仓库 ·")}{" "}
               {byId(
                 d.warehouses,
                 byId(d.items, line.itemId)?.defaultWarehouseId,
-              )?.name ?? "未配置"}
+              )?.name ?? tr("未配置")}
             </span>
             <Label>
-              本次收货数量
+              {tr("本次收货数量")}
               <Input
                 required
                 name="qty"
@@ -323,7 +328,7 @@ function Purchases({ data: d, run }: Props) {
               />
             </Label>
             <Button variant="default" className="primary">
-              确认入库
+              {tr("确认入库")}
             </Button>
           </form>
         </Modal>
@@ -333,6 +338,8 @@ function Purchases({ data: d, run }: Props) {
 }
 
 function Forecast({ data: d }: { data: Snapshot }) {
+  const { t: tr } = useI18n();
+
   const [key, select] = useState<string>(d.items[0]?._id ?? ""),
     [length, set] = useState(7);
   let balance = sum(
@@ -395,7 +402,7 @@ function Forecast({ data: d }: { data: Snapshot }) {
       actions={
         <>
           <SelectField
-            aria-label="供需物料"
+            aria-label={tr("供需物料")}
             value={key}
             onValueChange={(next) => select(next)}
           >
@@ -406,17 +413,17 @@ function Forecast({ data: d }: { data: Snapshot }) {
             ))}
           </SelectField>
           <SelectField
-            aria-label="预测天数"
+            aria-label={tr("预测天数")}
             value={length}
             onValueChange={(next) => set(+next)}
           >
             {Array.from({ length: 30 }, (_, i) => (
               <Choice key={i} value={i + 1}>
-                {i + 1} 天
+                {i + 1} {tr("天")}
               </Choice>
             ))}
           </SelectField>
-          <span className="muted">首日含逾期及未排期单据</span>
+          <span className="muted">{tr("首日含逾期及未排期单据")}</span>
         </>
       }
       cols={[
@@ -439,6 +446,8 @@ function Forecast({ data: d }: { data: Snapshot }) {
   );
 }
 function Mrp({ data: d, run, go }: Props) {
+  const { t: tr } = useI18n();
+
   const [open, set] = useState(false),
     [chosen, choose] = useState<string[]>([]),
     [only, filter] = useState(false),
@@ -485,7 +494,7 @@ function Mrp({ data: d, run, go }: Props) {
   };
   return (
     <PagePanel
-      title="需求计算"
+      title={tr("需求计算")}
       actions={
         has(d, "planner") && (
           <Button
@@ -497,7 +506,7 @@ function Mrp({ data: d, run, go }: Props) {
             }}
           >
             <Calculator />
-            发起需求计算
+            {tr("发起需求计算")}
           </Button>
         )
       }
@@ -506,7 +515,7 @@ function Mrp({ data: d, run, go }: Props) {
         <div className="toolbar">
           {!!runs.length && (
             <SelectField
-              aria-label="需求计算记录"
+              aria-label={tr("需求计算记录")}
               value={active?._id}
               onValueChange={(next) => select(next)}
             >
@@ -521,13 +530,13 @@ function Mrp({ data: d, run, go }: Props) {
         {active && (
           <div className="toolbar">
             <Button variant="outline" onClick={() => plans("purchase")}>
-              查看采购计划
+              {tr("查看采购计划")}
             </Button>
             <Button variant="outline" onClick={() => plans("production")}>
-              查看生产计划
+              {tr("查看生产计划")}
             </Button>
             <Button variant="outline" onClick={() => plans("outsource")}>
-              查看委外计划
+              {tr("查看委外计划")}
             </Button>
           </div>
         )}
@@ -537,17 +546,20 @@ function Mrp({ data: d, run, go }: Props) {
           <div className="toolbar">
             <h2>{active.no}</h2>
             <span className="muted">
-              {person(d, active.createdBy)} · {date(active.createdAt)}
+              {person(tr, d, active.createdBy)} · {date(active.createdAt)}
             </span>
           </div>
           <div className="mrp-rules">
-            <strong>需求计算规则</strong>
-            　按优先级和交期分配库存，逐级展开自制件物料清单，缺料后生成计划，手动确认下发。
+            <strong>{tr("需求计算规则")}</strong>
+            {tr(
+              "按优先级和交期分配库存，逐级展开自制件物料清单，缺料后生成计划，手动确认下发。",
+            )}
             <br />
-            预计可用库存 ＝ 期初可用量 ＋ 待下发计划
-            {rules.inTransit !== false && " ＋ 采购在途"}
-            {rules.inProcess !== false && " ＋ 生产在制"} − 其他销售待发 −
-            计划及生产待领{rules.safety !== false && " − 安全库存"}
+            {tr("预计可用库存 ＝ 期初可用量 ＋ 待下发计划")}
+            {rules.inTransit !== false && tr(" ＋ 采购在途")}
+            {rules.inProcess !== false && tr(" ＋ 生产在制")}{" "}
+            {tr("− 其他销售待发 − 计划及生产待领")}
+            {rules.safety !== false && tr(" − 安全库存")}
           </div>
         </>
       )}
@@ -560,7 +572,7 @@ function Mrp({ data: d, run, go }: Props) {
             className={tab === t ? "active" : ""}
             onClick={() => show(t)}
           >
-            {t}
+            {tr(t)}
           </Button>
         ))}
       </div>
@@ -578,7 +590,7 @@ function Mrp({ data: d, run, go }: Props) {
                 checked={only}
                 onCheckedChange={(next) => filter(next === true)}
               />
-              仅展示缺料项
+              {tr("仅展示缺料项")}
             </Label>
           }
           cols={[
@@ -621,7 +633,7 @@ function Mrp({ data: d, run, go }: Props) {
         />
       )}
       {open && (
-        <Modal title="发起需求计算" close={() => set(false)}>
+        <Modal title={tr("发起需求计算")} close={() => set(false)}>
           <div className="stack">
             {docList}
             <form
@@ -646,9 +658,9 @@ function Mrp({ data: d, run, go }: Props) {
             >
               <div className="toolbar">
                 {[
-                  ["inTransit", "采购在途"],
-                  ["inProcess", "生产在制"],
-                  ["safety", "安全库存"],
+                  ["inTransit", tr("采购在途")],
+                  ["inProcess", tr("生产在制")],
+                  ["safety", tr("安全库存")],
                 ].map(([k, t]) => (
                   <Label key={k} className="inline-check">
                     <Checkbox name={k} defaultChecked />
@@ -656,13 +668,15 @@ function Mrp({ data: d, run, go }: Props) {
                   </Label>
                 ))}
               </div>
-              <p className="muted">重新计算会替换所选明细尚未下发的计划。</p>
+              <p className="muted">
+                {tr("重新计算会替换所选明细尚未下发的计划。")}
+              </p>
               <Button
                 variant="default"
                 className="primary"
                 disabled={!chosen.length}
               >
-                开始计算（{chosen.length}）
+                {tr("开始计算（{count}）", { count: chosen.length })}
               </Button>
             </form>
           </div>
@@ -673,6 +687,8 @@ function Mrp({ data: d, run, go }: Props) {
 }
 
 function Plans({ data: d, run, go }: Props) {
+  const { t: tr } = useI18n();
+
   const [seed] = useState(() =>
     JSON.parse(sessionStorage.getItem("mes.plans") ?? '["","production"]'),
   );
@@ -688,15 +704,15 @@ function Plans({ data: d, run, go }: Props) {
     (p) => p.status === "pending" && selection.includes(p._id),
   );
   const states = {
-    pending: "待审批",
-    released: "已下发",
-    cancelled: "已取消",
-    approved: "已审批",
-    approving: "审批中",
+    pending: tr("待审批"),
+    released: tr("已下发"),
+    cancelled: tr("已取消"),
+    approved: tr("已审批"),
+    approving: tr("审批中"),
   };
   return (
     <PagePanel
-      title="生产计划"
+      title={tr("生产计划")}
       actions={
         !!chosen.length && (
           <Button
@@ -704,7 +720,7 @@ function Plans({ data: d, run, go }: Props) {
             className="primary"
             onClick={() => set(chosen)}
           >
-            批量确认并下发（{chosen.length}）
+            {tr("批量确认并下发（{count}）", { count: chosen.length })}
           </Button>
         )
       }
@@ -721,7 +737,7 @@ function Plans({ data: d, run, go }: Props) {
               choose([]);
             }}
           >
-            {t}
+            {tr(t)}
           </Button>
         ))}
       </div>
@@ -733,14 +749,14 @@ function Plans({ data: d, run, go }: Props) {
         actions={
           <>
             <SelectField
-              aria-label="按计算单筛选"
+              aria-label={tr("按计算单筛选")}
               value={key}
               onValueChange={(next) => {
                 select(next);
                 choose([]);
               }}
             >
-              <Choice value="">全部计算单</Choice>
+              <Choice value="">{tr("全部计算单")}</Choice>
               {d.mrpRuns.map((r) => (
                 <Choice key={r._id} value={r._id}>
                   {r.no}
@@ -785,7 +801,7 @@ function Plans({ data: d, run, go }: Props) {
                   className="link"
                   onClick={() => set([r])}
                 >
-                  确认并下发
+                  {tr("确认并下发")}
                 </Button>
               ) : r.releasedDocId ? (
                 <Button
@@ -814,7 +830,7 @@ function Plans({ data: d, run, go }: Props) {
         ]}
       />
       {current && (
-        <Modal title="确认并下发" close={() => set([])}>
+        <Modal title={tr("确认并下发")} close={() => set([])}>
           <form
             className="stack"
             onSubmit={(e) => {
@@ -837,21 +853,23 @@ function Plans({ data: d, run, go }: Props) {
                 <strong>
                   {label(d, r.itemId)}　× {r.qty}
                 </strong>
-                <small>需求日期 {date(r.needDate).slice(0, 10)}</small>
+                <small>
+                  {tr("需求日期")} {date(r.needDate).slice(0, 10)}
+                </small>
               </div>
             ))}
             <p>
-              确认即完成计划审批并生成
+              {tr("确认即完成计划审批并生成")}
               {current.kind === "production"
-                ? "待下发的生产工单"
+                ? tr("待下发的生产工单")
                 : current.kind === "purchase"
-                  ? "采购订单"
-                  : "委外工单和委外单"}
+                  ? tr("采购订单")
+                  : tr("委外工单和委外单")}
               。
             </p>
             {current.kind !== "production" && (
               <Label>
-                {current.kind === "purchase" ? "供应商" : "外协厂"}
+                {current.kind === "purchase" ? tr("供应商") : tr("外协厂")}
                 <SelectField name="supplierId" required>
                   {d.partners
                     .filter(
@@ -870,7 +888,7 @@ function Plans({ data: d, run, go }: Props) {
               </Label>
             )}
             <Button variant="default" className="primary">
-              确认下发
+              {tr("确认下发")}
             </Button>
           </form>
         </Modal>
@@ -880,6 +898,8 @@ function Plans({ data: d, run, go }: Props) {
 }
 
 function Schedule({ data: d, run }: Props) {
+  const { t: tr, locale } = useI18n();
+
   const [start, set] = useState(day()),
     [item, choose] = useState<Operation>(),
     [line, assign] = useState(""),
@@ -1010,66 +1030,66 @@ function Schedule({ data: d, run }: Props) {
     }
   }
   return (
-    <PagePanel title="排产">
+    <PagePanel title={tr("排产")}>
       <Toolbar className="apart">
         <div className="toolbar">
           <Button
             variant="outline"
-            aria-label="上一时段"
+            aria-label={tr("上一时段")}
             onClick={() => set(day(first - span))}
           >
             <ChevronLeft />
           </Button>
           <DateField
-            aria-label="排产开始日期"
+            aria-label={tr("排产开始日期")}
             type="date"
             value={start}
             onValueChange={(next) => set(next || day())}
           />
           <Button
             variant="outline"
-            aria-label="下一时段"
+            aria-label={tr("下一时段")}
             onClick={() => set(day(last))}
           >
             <ChevronRight />
           </Button>
           <Button variant="outline" onClick={() => set(day())}>
             <CalendarDays />
-            今天
+            {tr("今天")}
           </Button>
           <SelectField
-            aria-label="时间跨度"
+            aria-label={tr("时间跨度")}
             value={days}
             onValueChange={(next) => zoom(+next)}
           >
             {[1, 2, 4].map((n) => (
               <Choice key={n} value={n}>
-                {n} 天
+                {n} {tr("天")}
               </Choice>
             ))}
           </SelectField>
           <SelectField
-            aria-label="排产视图"
+            aria-label={tr("排产视图")}
             value={mode}
             onValueChange={(next) => group(next)}
           >
             {["设备", "工单", "人员", "工序"].map((m) => (
               <Choice value={m} key={m}>
-                按{m}查看
+                {tr("按{group}查看", { group: tr(m) })}
               </Choice>
             ))}
           </SelectField>
         </div>
         <div className="toolbar">
-          <Badge className="badge blue">计划</Badge>
-          <Badge className="badge red">逾期</Badge>
-          <Badge className="badge green">已完成</Badge>
+          <Badge className="badge blue">{tr("计划")}</Badge>
+          <Badge className="badge red">{tr("逾期")}</Badge>
+          <Badge className="badge green">{tr("已完成")}</Badge>
         </div>
       </Toolbar>
       <div className="mes-gantt">
         <div className="timeline">
           <div className="gantt-row gantt-title">
-            <b>{mode === "设备" ? "产线 / 设备" : mode}</b>
+            <b>{mode === "设备" ? tr("产线 / 设备") : tr(mode)}</b>
             <div
               className="gantt-days"
               style={{ gridTemplateColumns: "repeat(" + days + ",1fr)" }}
@@ -1078,8 +1098,11 @@ function Schedule({ data: d, run }: Props) {
                 const t = first + n * DAY;
                 return (
                   <div key={n} className={day(t) === day() ? "today" : ""}>
-                    {day(t)} 周
-                    {"日一二三四五六"[new Date(t + 28800000).getUTCDay()]}
+                    {day(t)}{" "}
+                    {new Intl.DateTimeFormat(locale, {
+                      weekday: "short",
+                      timeZone: "UTC",
+                    }).format(t + 28800000)}
                     <div>
                       {["0", "6", "12", "18"].map((x) => (
                         <span key={x}>{x}</span>
@@ -1105,7 +1128,7 @@ function Schedule({ data: d, run }: Props) {
                     date(o.planStart).slice(5) +
                     " ~ " +
                     date(o.planEnd).slice(5) +
-                    (late ? "（逾期）" : "");
+                    (late ? tr("（逾期）") : "");
                 const short = o.planEnd! - o.planStart! < span * 0.25;
                 const limit = Math.min(
                   last,
@@ -1156,7 +1179,7 @@ function Schedule({ data: d, run }: Props) {
                       >
                         {title(o)}　{date(o.planStart).slice(11)} –{" "}
                         {date(o.planEnd).slice(11)}
-                        {late && <b className="danger">（逾期）</b>}
+                        {late && <b className="danger">{tr("（逾期）")}</b>}
                       </span>
                     )}
                   </Fragment>
@@ -1187,7 +1210,7 @@ function Schedule({ data: d, run }: Props) {
                   }}
                 >
                   {!row.ops.length && mode === "设备" && (
-                    <small>暂无排产，可从下方待排池拖入工序</small>
+                    <small>{tr("暂无排产，可从下方待排池拖入工序")}</small>
                   )}
                   {blocks}
                   {drag && preview?.line === row.key && (
@@ -1212,15 +1235,15 @@ function Schedule({ data: d, run }: Props) {
         </div>
       </div>
       <div className="toolbar">
-        <h2>待排工单池</h2>
+        <h2>{tr("待排工单池")}</h2>
         <span className="muted">
-          共 {new Set(pool.map((o) => o.workOrderId)).size} 张，其中加急{" "}
-          {
-            new Set(
+          {tr("共 {count} 张，其中加急 {urgent} 张 · {operations} 道工序", {
+            count: new Set(pool.map((o) => o.workOrderId)).size,
+            urgent: new Set(
               pool.filter((o) => order(o).urgent).map((o) => o.workOrderId),
-            ).size
-          }{" "}
-          张 · {pool.length} 道工序
+            ).size,
+            operations: pool.length,
+          })}
         </span>
       </div>
       <div className="pool">
@@ -1244,7 +1267,7 @@ function Schedule({ data: d, run }: Props) {
             <span>
               {title(o)}
               <small>
-                {order(o).urgent && <b className="danger">加急　</b>}
+                {order(o).urgent && <b className="danger">{tr("加急")} </b>}
                 {label(d, order(o).itemId)} × {o.planQty}
               </small>
             </span>
@@ -1252,7 +1275,7 @@ function Schedule({ data: d, run }: Props) {
         ))}
       </div>
       {item && (
-        <Modal title="安排工序" close={() => choose(undefined)}>
+        <Modal title={tr("安排工序")} close={() => choose(undefined)}>
           <form
             className="stack"
             onSubmit={(e) => {
@@ -1272,10 +1295,10 @@ function Schedule({ data: d, run }: Props) {
             }}
           >
             <strong>
-              {title(item)}　优先级 {order(item).priority}
+              {title(item)} {tr("优先级")} {order(item).priority}
             </strong>
             <Label>
-              产线 / 设备
+              {tr("产线 / 设备")}
               <SelectField
                 required
                 value={line}
@@ -1290,7 +1313,7 @@ function Schedule({ data: d, run }: Props) {
             </Label>
             <div className="fields">
               <Label>
-                计划开始
+                {tr("计划开始")}
                 <DateField
                   type="datetime-local"
                   required
@@ -1303,7 +1326,7 @@ function Schedule({ data: d, run }: Props) {
                 />
               </Label>
               <Label>
-                计划结束
+                {tr("计划结束")}
                 <DateField
                   type="datetime-local"
                   required
@@ -1317,12 +1340,16 @@ function Schedule({ data: d, run }: Props) {
                 checked={rush}
                 onCheckedChange={(next) => insert(next === true)}
               />
-              优先插单，顺延受影响的低优先级工序
+              {tr("优先插单，顺延受影响的低优先级工序")}
             </Label>
             {blocked && <p className="danger">{blocked}</p>}
-            {!!moved.length && <p>确认后将顺延 {moved.join("、")}</p>}
+            {!!moved.length && (
+              <p>
+                {tr("确认后将顺延")} {moved.join(tr("、"))}
+              </p>
+            )}
             <Button variant="default" className="primary" disabled={!!blocked}>
-              确认排产
+              {tr("确认排产")}
             </Button>
           </form>
         </Modal>
