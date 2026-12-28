@@ -1,3 +1,4 @@
+import { McpConnect } from "./components/McpConnect.js";
 import type { CrmClients } from "./lib/clients.js";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -8,6 +9,7 @@ import {
   type LucideIcon,
   Kanban,
   Settings,
+  Bot,
   Sparkles,
   Users,
   Waves,
@@ -42,6 +44,7 @@ type RouteKey =
   | "activities"
   | "approvals"
   | "reports"
+  | "mcp-connect"
   | "settings";
 
 function parseLocation(): {
@@ -67,6 +70,7 @@ function parseLocation(): {
     "activities",
     "approvals",
     "reports",
+    "mcp-connect",
     "settings",
   ];
   return {
@@ -176,6 +180,7 @@ export function App({ clients }: { clients: CrmClients }) {
         icon: BarChart3,
         visible: Boolean(session.permissions["crm.report.read"]?.allowed),
       },
+      { key: "mcp-connect", label: "MCP与智能体", icon: Bot, visible: true },
       {
         key: "settings",
         label: "设置",
@@ -190,8 +195,12 @@ export function App({ clients }: { clients: CrmClients }) {
     const groups = [
       { label: "销售管理", routes: ["pipeline", "leads", "pool", "customers"] },
       { label: "团队协作", routes: ["activities", "approvals"] },
-      { label: "分析与管理", routes: ["reports", "settings"] },
+      { label: "分析与管理", routes: ["reports"] },
     ];
+    if (route === "mcp-connect" && new URLSearchParams(location.search).has("request")) {
+      return <McpConnect authClient={clients.authClient} member={session.member.name} />;
+    }
+
     const current = allNavItems.find((item) => item.key === route);
     const navigation = groups
       .map(({ label, routes }) => ({
@@ -223,6 +232,7 @@ export function App({ clients }: { clients: CrmClients }) {
           user={session.member.name}
           role={session.roles[0]?.name ?? "成员"}
           groups={navigation}
+          settingsHref={allNavItems.some((item) => item.key === "settings" && item.visible) ? "/settings" : undefined}
           active={`/${route}`}
           section={groups.find((group) => group.routes.includes(route))?.label}
           title={current?.label}
@@ -266,6 +276,7 @@ export function App({ clients }: { clients: CrmClients }) {
           )}
           {route === "approvals" && <ApprovalsPage session={session} onNotify={onNotify} />}
           {route === "reports" && <ReportsPage session={session} />}
+          {route === "mcp-connect" && <McpConnect authClient={clients.authClient} member={session.member.name} />}
           {route === "settings" && <SettingsPage session={session} onNotify={onNotify} />}
         </AppShell>
 
@@ -296,6 +307,7 @@ export function App({ clients }: { clients: CrmClients }) {
         />
 
         <CreateLeadModal
+          key={createLeadType ?? "create-closed"}
           open={createLeadType !== null}
           defaultType={createLeadType ?? "opportunity"}
           onClose={() => setCreateLeadType(null)}
@@ -307,6 +319,7 @@ export function App({ clients }: { clients: CrmClients }) {
           onNotify={onNotify}
         />
         <ConvertLeadModal
+          key={convertLeadId ?? "convert-closed"}
           leadId={convertLeadId}
           onClose={() => setConvertLeadId(null)}
           onNotify={onNotify}

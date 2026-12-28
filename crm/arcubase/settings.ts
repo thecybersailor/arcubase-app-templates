@@ -2,7 +2,7 @@ import type { DataScope } from "@arcubase-packages/permissions";
 import { businessError, type FunctionArgs } from "arcubase/server";
 import { v } from "arcubase/values";
 import { mutation, query } from "./_generated/server.js";
-import { type MemberId, requirePermission, resolveActor } from "./lib/authz.js";
+import { type MemberId, isOwnerInScope, requirePermission, resolveActor } from "./lib/authz.js";
 import { components } from "./_generated/api.js";
 import { ROLE_KEYS } from "./lib/constants.js";
 import {
@@ -271,9 +271,12 @@ export const toggleLostReason = mutation({
  * 选人列表最小化：仅返回在职成员的基础信息，不暴露 identityKey 或角色配置。
  */
 export const listOrgPicker = query({
-  args: {},
-  handler: async (ctx) => {
+  args: { forPoolAssignment: v.optional(v.boolean()) },
+  handler: async (ctx, args) => {
     const actor = await resolveActor(ctx);
+    const assignScope = args.forPoolAssignment
+      ? await requirePermission(ctx, actor, "crm.lead.assign")
+      : null;
     await requirePermission(ctx, actor, "crm.org.read");
 
     const [members, departments, relations] = await Promise.all([
@@ -291,7 +294,9 @@ export const listOrgPicker = query({
         fallback.set(relation.memberId, relation);
       }
     }
-    const list = members.filter((m) => m.status === "active").map((m) => {
+    const list = members.filter((m) =>
+      m.status === "active" && (!assignScope || isOwnerInScope(assignScope, m._id)),
+    ).map((m) => {
       const departmentId = m.departmentId ?? fallback.get(m._id)?.departmentId;
       return {
         memberId: m._id,

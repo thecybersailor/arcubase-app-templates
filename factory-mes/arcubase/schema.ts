@@ -403,6 +403,7 @@ export default defineSchema({
     .index("by_report", ["reportLogId"]),
   stockDocLines: defineTable({
     docId: v.id("stockDocs"),
+    salesOrderLineId: v.optional(v.id("salesOrderLines")),
     position: v.float64(),
     itemId: v.id("items"),
     qty,

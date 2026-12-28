@@ -1,3 +1,4 @@
+import { McpConnect } from "./McpConnect.js";
 import {
   Component,
   type ReactNode,
@@ -19,7 +20,8 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import type { AppProps } from "../App.js";
-import { AppShell } from "./workspace-layout.js";
+import { NativeSelect } from "./ui/native-select.js";
+import { AppShell, PageHeader, Panel } from "./workspace-layout.js";
 import {
   Empty,
   EmptyHeader,
@@ -93,19 +95,28 @@ const groups: Record<string, Page[]> = {
   仓库管理: ["operations", "stock", "counts", "ledger"],
   基础资料: ["products"],
 };
+
 const address = () => location.pathname + location.search + location.hash;
 
-export function Workspace({ session, onSignOut }: AppProps) {
+export function Workspace({ session, onSignOut, authClient }: AppProps) {
   const { isWebSocketConnected: connected, connectionCount } =
     useArcubaseConnectionState();
   const can = (permission: string) => session.permissions.includes(permission);
   const allowed = (p: Page) =>
     Object.hasOwn(titles, p) &&
     can((p === "products" ? "product" : p) + ".read");
-  const home = "/" + session.home;
+  const preference = "erp.home." + session.member._id;
+  const [preferred, setPreferred] = useState(
+    () => localStorage.getItem(preference) as Page | null,
+  );
+  const [storageError, setStorageError] = useState(false);
+  const landing =
+    preferred && allowed(preferred) ? preferred : (session.home as Page);
+  const home = "/" + landing;
   const [path, setPath] = useState(() =>
     address() === "/" ? home : address(),
   );
+  const mcp = path.split(/[?#]/)[0] === "/mcp-connect";
   const [denied, setDenied] = useState(false);
   const [revision, setRevision] = useState(0);
   const [creating, setCreating] = useState(false);
@@ -200,6 +211,10 @@ export function Workspace({ session, onSignOut }: AppProps) {
       setLeaving(false);
     }
   }
+  if (mcp && new URLSearchParams(location.search).has("request")) {
+    return <McpConnect authClient={authClient} member={session.member.name} />;
+  }
+
   const navigation = Object.entries(groups)
     .map(([label, pages]) => ({
       label,
@@ -221,7 +236,17 @@ export function Workspace({ session, onSignOut }: AppProps) {
         .filter(Boolean)
         .join(" · ")}
       groups={navigation}
-      active={bad ? "" : "/" + page}
+      settingsHref="/settings"
+      title={mcp ? "MCP与智能体" : path === "/settings" ? "设置" : undefined}
+      active={
+        mcp
+          ? "/mcp-connect"
+          : path === "/settings"
+            ? path
+            : bad
+              ? ""
+              : "/" + page
+      }
       onNavigate={(href) => {
         if (!request.busy) go(href);
       }}
@@ -229,7 +254,47 @@ export function Workspace({ session, onSignOut }: AppProps) {
       logoutDisabled={leaving}
     >
       {signOutError && <div role="alert">退出失败，请重试。</div>}
-      {bad ? (
+      {mcp ? (
+        <McpConnect authClient={authClient} member={session.member.name} />
+      ) : path === "/settings" ? (
+        <>
+          <PageHeader title="设置" />
+          <Panel className="space-y-3 p-5">
+            <label className="block font-medium" htmlFor="erp-home">
+              默认首页
+            </label>
+            <NativeSelect
+              id="erp-home"
+              value={landing}
+              onChange={(event) => {
+                const value = event.target.value as Page;
+                if (!allowed(value)) return;
+                try {
+                  localStorage.setItem(preference, value);
+                  setPreferred(value);
+                  setStorageError(false);
+                } catch {
+                  setStorageError(true);
+                }
+              }}
+            >
+              {navigation.flatMap((group) =>
+                group.items.map((item) => (
+                  <option key={item.href} value={item.href.slice(1)}>
+                    {item.label}
+                  </option>
+                )),
+              )}
+            </NativeSelect>
+            <p className="text-sm text-muted-foreground">
+              仅对当前浏览器的本人账号生效。下次从应用首页进入时打开所选页面。
+            </p>
+            {storageError && (
+              <p role="alert">无法保存，请检查浏览器存储权限。</p>
+            )}
+          </Panel>
+        </>
+      ) : bad ? (
         <Empty>
           <ShieldAlert />
           <EmptyHeader>

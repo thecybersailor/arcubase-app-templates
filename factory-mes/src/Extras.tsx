@@ -1,3 +1,5 @@
+import { useQuery } from "arcubase/react";
+import { api } from "../arcubase/_generated/api";
 import { Choice, SelectField } from "./components/select-field";
 import { Label } from "./components/ui/label";
 import { Input } from "./components/ui/input";
@@ -428,7 +430,7 @@ function Edit({
                   name="needInspection"
                   defaultChecked={proc?.needInspection}
                 />
-                需要检验
+                标记需检验（不限制报工，质检单独登记）
               </Label>
             </>
           )}
@@ -696,31 +698,55 @@ function details(d: Snapshot, r: Row) {
     .map((s) => byId(d.processes, s.processId)?.name + " × " + s.reportRatio)
     .join(" → ");
 }
+function Messages({ run }: Pick<Props, "run">) {
+  const [history, setHistory] = useState<string[]>([]);
+  const result = useQuery(api.mes.messages, { cursor: history.at(-1) ?? null });
+  const next = result?.next;
+  return (
+    <PagePanel title="消息中心">
+      {!result ? "正在读取消息…" : !result.page.length && "暂无消息"}
+      {result?.page.map((m) => (
+        <div key={m.id} className="toolbar apart">
+          <span>{m.title}</span>
+          {m.read ? (
+            "已读"
+          ) : (
+            <Button
+              variant="outline"
+              onClick={() => void run("read", { id: m.id }).catch(() => {})}
+            >
+              标为已读
+            </Button>
+          )}
+        </div>
+      ))}
+      {(history.length > 0 || next) && (
+        <div className="toolbar">
+          <Button
+            variant="outline"
+            disabled={!history.length}
+            onClick={() => setHistory(history.slice(0, -1))}
+          >
+            上一页
+          </Button>
+          <Button
+            variant="outline"
+            disabled={!next}
+            onClick={() => next && setHistory([...history, next])}
+          >
+            下一页
+          </Button>
+        </div>
+      )}
+    </PagePanel>
+  );
+}
+
 export default function Extras(p: Props) {
   const { path, data: d, run } = p;
   const [editing, set] = useState<string | null>(null);
   if (path === "/settings") return <Settings {...p} />;
-  if (path === "/messages")
-    return (
-      <PagePanel title="消息中心">
-        {!d.messages.length && "暂无消息"}
-        {d.messages.map((m) => (
-          <div key={m.id} className="toolbar apart">
-            <span>{m.title}</span>
-            {m.read ? (
-              "已读"
-            ) : (
-              <Button
-                variant="outline"
-                onClick={() => run("read", { id: m.id })}
-              >
-                标为已读
-              </Button>
-            )}
-          </div>
-        ))}
-      </PagePanel>
-    );
+  if (path === "/messages") return <Messages run={run} />;
   if (!path.startsWith("/master/")) return <Secondary {...p} />;
   const table = path
     .split("/")[2]

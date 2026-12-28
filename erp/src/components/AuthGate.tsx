@@ -51,7 +51,7 @@ export function AuthGate({
       </main>
     );
   if (isAuthenticated && session?.status === "active")
-    return <App session={session} onSignOut={signOut} />;
+    return <App authClient={authClient} session={session} onSignOut={signOut} />;
   return (
     <main className="grid min-h-screen place-items-center bg-muted/40 p-5">
       <section className="w-full max-w-sm rounded-xl border bg-background p-7 shadow-sm">

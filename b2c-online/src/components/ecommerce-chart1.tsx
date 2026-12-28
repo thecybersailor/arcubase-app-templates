@@ -14,11 +14,7 @@ import {
   ChartTooltipContent,
 } from "@/components/ui/chart";
 import { Bar, BarChart, CartesianGrid, XAxis } from "recharts";
-
-const chartConfig = {
-  current: { label: "Selected", color: "var(--chart-1)" },
-  previous: { label: "Previous", color: "var(--chart-2)" },
-} satisfies ChartConfig;
+import { useI18n } from "../i18n";
 
 export default function EcommerceChart({
   chartData,
@@ -35,12 +31,18 @@ export default function EcommerceChart({
   currency: string;
   money: (n: bigint) => string;
 }) {
+  const { t } = useI18n();
+  const chartConfig = {
+    current: { label: t("Selected"), color: "var(--chart-1)" },
+    previous: { label: t("Previous"), color: "var(--chart-2)" },
+  } satisfies ChartConfig;
+
   return (
     <Card className="w-full min-w-0 gap-2 py-4">
       <CardHeader className="px-5">
-        <CardTitle>Order value over time</CardTitle>
+        <CardTitle>{t("Order value over time")}</CardTitle>
         <CardDescription>
-          {currency} · Last {chartData.length} days
+          {currency} · {t("Last {count} days", { count: chartData.length })}
         </CardDescription>
         <CardAction className="legend">
           {Object.entries(chartConfig).map(([key, config]) => (
@@ -73,16 +75,20 @@ export default function EcommerceChart({
               content={
                 <ChartTooltipContent
                   indicator="dashed"
-                  formatter={(_, name, item) => (
-                    <span>
-                      {name === "current" ? "Selected" : "Previous"} ·{" "}
-                      {money(
-                        name === "current"
-                          ? item.payload.exact
-                          : item.payload.prior,
-                      )}
-                    </span>
-                  )}
+                  formatter={(_, name, item) => {
+                    const current = name === "current";
+                    const series = current
+                      ? chartConfig.current
+                      : chartConfig.previous;
+                    const amount = current
+                      ? item.payload.exact
+                      : item.payload.prior;
+                    return (
+                      <span>
+                        {series.label} · {money(amount)}
+                      </span>
+                    );
+                  }}
                 />
               }
             />

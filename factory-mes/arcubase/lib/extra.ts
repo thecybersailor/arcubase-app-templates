@@ -1,3 +1,4 @@
+import type { GenericId } from "arcubase/values";
 import { components } from "../_generated/api.js";
 import type { MutationCtx } from "../_generated/server.js";
 import type { Id, TableName } from "../_generated/dataModel.js";
@@ -50,11 +51,10 @@ export async function extra(
 ): Promise<{ id: string }> {
   if (action === "read") {
     const inbox = components.inbox.api;
-    const messages = await ctx.runQuery(inbox.listForRecipient, {
+    const m = await ctx.runQuery(inbox.getForRecipient, {
       recipientId: actor.id,
-      limit: 50,
+      messageId: text(p, "id") as GenericId<"inbox.messages">,
     });
-    const m = messages.page.find((m) => m.messageId === p.id);
     check(m);
     await ctx.runMutation(inbox.markRead, {
       recipientId: actor.id,

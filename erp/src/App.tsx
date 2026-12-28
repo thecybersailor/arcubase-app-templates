@@ -3,6 +3,7 @@ import type { ActiveSession } from "./components/AuthGate.js";
 import { Workspace } from "./components/Workspace.js";
 
 export type AppProps = {
+  authClient: import("@arcubase-packages/auth-service-ts").ServiceClient;
   session: ActiveSession;
   onSignOut: () => Promise<void>;
 };

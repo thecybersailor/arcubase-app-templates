@@ -221,6 +221,16 @@ test("Public pool concurrency: double-claim rejected, manager assign scoped", as
   assert.equal(meSalesB.status, "active");
   if (meSalesA.status !== "active" || meSalesB.status !== "active") return;
 
+  const candidates = await env.call(settings.listOrgPicker, env.ctxAs(ID_MANAGER), {
+    forPoolAssignment: true,
+  });
+  assert.ok(candidates.some((member) => member.memberId === meSalesA.member._id));
+  assert.ok(!candidates.some((member) => member.memberId === meSalesB.member._id));
+  await assert.rejects(
+    () => env.call(settings.listOrgPicker, env.ctxAs(ID_SALES_A), { forPoolAssignment: true }),
+    { name: "BusinessError" },
+  );
+
   await assert.rejects(
     () =>
       env.call(pool.assign, env.ctxAs(ID_MANAGER), {
@@ -393,6 +403,14 @@ test("Direct customer transfer with cascadeOpenLeads, activities & last-admin pr
   // Activity completion writes timeline note & blocks double-complete
   const acts = await env.call(activities.list, env.ctxAs(ID_SALES_A), { onlyPending: true });
   assert.equal(acts.length, 1);
+  const manager = env.ctxAs(ID_MANAGER);
+  const managerSession = await env.call(session.me, manager, {});
+  assert.equal(managerSession.status, "active");
+  assert.ok((await env.call(activities.list, manager, {})).some((a) => a._id === acts[0]._id));
+  const personal = await env.call(activities.list, manager, {
+    assigneeMemberId: managerSession.member._id, onlyPending: true,
+  });
+  assert.ok(!personal.some((a) => a._id === acts[0]._id));
   await env.call(activities.complete, env.ctxAs(ID_SALES_A), {
     activityId: acts[0]._id,
     feedback: "已确认下周签约",
@@ -405,6 +423,9 @@ test("Direct customer transfer with cascadeOpenLeads, activities & last-admin pr
   // Manager directly transfers SalesA's customer to SalesB with cascadeOpenLeads=true
   const custList = await env.call(customers.list, env.ctxAs(ID_SALES_A), {});
   const custId = custList[0]._id;
+  const extra = await env.call(leads.create, env.ctxAs(ID_SALES_A), {
+    type: "lead", name: "Open lead", expectedAmount: 0, customerId: custId,
+  });
   const directRes = await env.call(transfers.direct, env.ctxAs(ID_MANAGER), {
     targetType: "customer",
     targetId: custId,
@@ -413,7 +434,9 @@ test("Direct customer transfer with cascadeOpenLeads, activities & last-admin pr
     reason: "大客户区域归口调整",
     cascadeOpenLeads: true,
   });
-  assert.equal(directRes.transferredCount, 2); // customer + 1 open opp
+  assert.equal(directRes.transferredCount, 3); // customer, open opportunity and open lead
+  const transferred = await env.call(leads.get, env.ctxAs(ID_SALES_B), extra);
+  assert.equal(transferred.ownerMemberId, meSalesB.member._id);
 
   // Replay direct transfer fails because fromMemberId no longer matches
   await assert.rejects(
@@ -541,4 +564,38 @@ test("Organization picker batches department lookups and preserves fallback orde
   assert.equal(members.find((m) => m.memberId === memberId)?.departmentName, "Department 1");
   assert.equal(members.find((m) => m.name === ID_SALES_A.name)?.departmentName, "华东销售部");
   assert.equal(env.calls.slice(offset).filter(({ method }) => method === "getDepartment").length, 0);
+});
+
+test("Customer contacts, scoped linked records and conversion history", async () => {
+  const env = createTestEnv();
+  await env.call(demo.seed, env.ctxAs(null, { dev: true }), {});
+  const sales = env.ctxAs(ID_SALES_A);
+  const admin = env.ctxAs(ID_ADMIN);
+  await assert.rejects(() => env.call(customers.create, sales, {
+    name: "Missing contact", primaryContact: { name: " ", phone: "123" },
+  }), { name: "BusinessError" });
+  assert.equal((await env.call(customers.list, sales, { q: "Missing contact" })).length, 0);
+
+  const customer = await env.call(customers.create, sales, {
+    name: "Scoped customer", primaryContact: { name: "Alex", phone: "123" },
+  });
+  const lead = await env.call(leads.create, sales, {
+    ...customer, type: "lead", name: "Owned", expectedAmount: 0,
+  });
+  await env.call(leads.create, admin, {
+    ...customer, type: "opportunity", name: "Private", expectedAmount: 5000,
+  });
+  await env.call(leads.create, admin, {
+    ...customer, type: "lead", name: "Unassigned", expectedAmount: 0, ownerMemberId: null,
+  });
+  const detail = await env.call(customers.get, sales, customer);
+  assert.equal(detail.contacts[0].phone, "123");
+  assert.deepEqual(detail.linkedLeads.map((row) => row.name).sort(), ["Owned", "Unassigned"]);
+  assert.equal((await env.call(customers.list, sales, { q: "Scoped customer" }))[0].openLeadsCount, 2);
+  assert.equal((await env.call(customers.get, admin, customer)).linkedLeads.length, 3);
+
+  await env.call(leads.convert, sales, { ...lead, customerMode: "none" });
+  const converted = await env.call(leads.get, sales, lead);
+  assert.equal(converted.customerId, customer.customerId);
+  assert.ok(converted.notes.some((note) => note.body.includes("保留原客户关联")));
 });

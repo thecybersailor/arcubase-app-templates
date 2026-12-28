@@ -159,7 +159,14 @@ export async function endpoint(operation: string) {
   assert.ok(fn, operation);
   if (operation !== "demo.seed") assert.ok(fn.isPublic);
   assert.ok(
-    operation === "mes.snapshot" ? fn.isQuery : fn.isMutation,
+    [
+      "mes.snapshot",
+      "mes.messages",
+      "mes.searchWorkOrders",
+      "mes.myTasks",
+    ].includes(operation)
+      ? fn.isQuery
+      : fn.isMutation,
     operation,
   );
   return fn;

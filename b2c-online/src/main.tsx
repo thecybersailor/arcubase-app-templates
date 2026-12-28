@@ -1,3 +1,7 @@
+import { Card } from "@/components/ui/card";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { useI18n, LanguageProvider, LanguageSwitch } from "./i18n";
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { ServiceProvider } from "@arcubase-packages/auth-react/arcubase";
@@ -7,6 +11,7 @@ import {
   Passkey,
   WeChat,
   enUS,
+  zhCN,
 } from "@arcubase-packages/auth-react";
 import {
   createServiceClient,
@@ -20,16 +25,22 @@ import type { Snapshot } from "./ui";
 import "./index.css";
 
 function Message({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
   return (
     <main className="gate">
-      <section>
-        <h1>Merchant sign in</h1>
-        {children}
-      </section>
+      <Card className="block">
+        <LanguageSwitch />
+        <h1>{t("Merchant sign in")}</h1>
+        {typeof children === "string" ? t(children) : children}
+      </Card>
     </main>
   );
 }
 
+function Text({ children }: { children: string }) {
+  const { t } = useI18n();
+  return <>{t(children)}</>;
+}
 class Boundary extends Component<{ children: ReactNode; leave?: () => void }> {
   state = { failed: false };
   static getDerivedStateFromError() {
@@ -39,12 +50,20 @@ class Boundary extends Component<{ children: ReactNode; leave?: () => void }> {
     if (!this.state.failed) return this.props.children;
     return (
       <Message>
-        <p role="alert">
-          Unable to open this store. Check your connection and staff access.
-        </p>
-        <button onClick={() => location.reload()}>Retry</button>{" "}
+        <Alert variant="destructive" className="mb-3">
+          <AlertDescription>
+            <Text>
+              Unable to open this store. Check your connection and staff access.
+            </Text>
+          </AlertDescription>
+        </Alert>
+        <Button type="button" onClick={() => location.reload()}>
+          <Text>Retry</Text>
+        </Button>{" "}
         {this.props.leave && (
-          <button onClick={this.props.leave}>Sign out</button>
+          <Button type="button" variant="outline" onClick={this.props.leave}>
+            <Text>Sign out</Text>
+          </Button>
         )}
       </Message>
     );
@@ -76,6 +95,7 @@ function Gate({
   client: ArcubaseReactClient;
   auth: ServiceClient;
 }) {
+  const { locale } = useI18n();
   const { isLoading, isAuthenticated } = useArcubaseAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -93,15 +113,20 @@ function Gate({
   if (error && isAuthenticated)
     return (
       <Message>
-        Sign out failed.{" "}
-        <button
+        <Alert variant="destructive" className="mb-3">
+          <AlertDescription>
+            <Text>Sign out failed.</Text>
+          </AlertDescription>
+        </Alert>
+        <Button
+          type="button"
           onClick={() => {
             setError(false);
             void leave();
           }}
         >
-          Retry
-        </button>
+          <Text>Retry</Text>
+        </Button>
       </Message>
     );
   if (!isAuthenticated) {
@@ -114,7 +139,10 @@ function Gate({
       return <Message>Enable a merchant sign-in method.</Message>;
     return (
       <Message>
-        <AuthConfig authClient={auth} localization={enUS}>
+        <AuthConfig
+          authClient={auth}
+          localization={locale === "zh-CN" ? zhCN : enUS}
+        >
           {wechat === "true" && <WeChat />}
           {passkey === "true" && <Passkey />}
           {password === "true" && <Password />}
@@ -145,6 +173,7 @@ async function demo(method: string, args: unknown) {
   return result.value;
 }
 function Demo() {
+  const { errorText } = useI18n();
   const [data, setData] = useState<Snapshot>();
   const [error, setError] = useState("");
   async function load() {
@@ -160,8 +189,12 @@ function Demo() {
   if (error)
     return (
       <Message>
-        <p role="alert">{error}</p>
-        <button onClick={() => location.reload()}>Retry</button>
+        <Alert variant="destructive" className="mb-3">
+          <AlertDescription>{errorText(error)}</AlertDescription>
+        </Alert>
+        <Button type="button" onClick={() => location.reload()}>
+          <Text>Retry</Text>
+        </Button>
       </Message>
     );
   if (!data) return <Message>Opening local demo…</Message>;
@@ -206,11 +239,17 @@ function start() {
 }
 const root = createRoot(document.getElementById("root")!);
 try {
-  root.render(<Boundary>{start()}</Boundary>);
+  root.render(
+    <LanguageProvider>
+      <Boundary>{start()}</Boundary>
+    </LanguageProvider>,
+  );
 } catch {
   root.render(
-    <Message>
-      Check the authentication configuration and browser storage.
-    </Message>,
+    <LanguageProvider>
+      <Message>
+        Check the authentication configuration and browser storage.
+      </Message>
+    </LanguageProvider>,
   );
 }

@@ -1,16 +1,28 @@
 import { businessError } from "arcubase/server";
 import { v } from "arcubase/values";
-import { mutation, query } from "./_generated/server.js";
+import { mutation, query, type QueryCtx } from "./_generated/server.js";
 import {
   assertActiveMember,
   assertOwnerInScope,
+  expandScopes,
   isOwnerInScope,
+  type ResolvedActor,
   requirePermission,
   resolveActor,
 } from "./lib/authz.js";
 import { components } from "./_generated/api.js";
 import { NOT_FOUND_OR_FORBIDDEN } from "./lib/constants.js";
 import { appendNote, getMemberNameMap, writeAuditLog } from "./lib/helpers.js";
+
+async function linkedLeadFilter(ctx: QueryCtx, actor: ResolvedActor) {
+  const [lead, pool] = await ctx.runQuery(components.permissions.api.checkMany, {
+    memberId: actor.member._id,
+    permissions: ["crm.lead.read", "crm.pool.read"],
+  });
+  const scope = lead.allowed ? await expandScopes(ctx, actor.member._id, lead.scopes) : null;
+  return ({ ownerMemberId }: { ownerMemberId: string | null }) =>
+    scope !== null && (ownerMemberId === null ? pool.allowed : isOwnerInScope(scope, ownerMemberId));
+}
 
 export const list = query({
   args: {
@@ -22,11 +34,12 @@ export const list = query({
     const actor = await resolveActor(ctx);
     const scope = await requirePermission(ctx, actor, "crm.customer.read");
 
-    const [rows, memberMap, allContacts, allLeads] = await Promise.all([
+    const [rows, memberMap, allContacts, allLeads, canReadLead] = await Promise.all([
       ctx.db.query("customers").collect(),
       getMemberNameMap(ctx),
       ctx.db.query("contacts").collect(),
       ctx.db.query("leads").collect(),
+      linkedLeadFilter(ctx, actor),
     ]);
 
     const queryText = args.q?.trim().toLowerCase();
@@ -48,7 +61,7 @@ export const list = query({
       const contacts = allContacts.filter((c) => c.customerId === row._id);
       const primaryContact = contacts.find((c) => c.isPrimary) ?? contacts[0];
       const openLeadsCount = allLeads.filter(
-        (l) => l.customerId === row._id && l.status === "open",
+        (l) => l.customerId === row._id && l.status === "open" && canReadLead(l),
       ).length;
 
       out.push({
@@ -82,7 +95,7 @@ export const get = query({
     if (!customer) throw businessError(NOT_FOUND_OR_FORBIDDEN);
     assertOwnerInScope(scope, customer.ownerMemberId);
 
-    const [tags, contacts, linkedLeads, activities, notes, memberMap] = await Promise.all([
+    const [tags, contacts, linkedLeads, activities, notes, memberMap, canReadLead] = await Promise.all([
       ctx.runQuery(components.customerTags.api.get, { targetId: customer._id }),
       ctx.db
         .query("contacts")
@@ -105,6 +118,7 @@ export const get = query({
         )
         .collect(),
       getMemberNameMap(ctx),
+      linkedLeadFilter(ctx, actor),
     ]);
 
     const ownerInfo = customer.ownerMemberId ? memberMap.get(customer.ownerMemberId) : null;
@@ -114,7 +128,7 @@ export const get = query({
       ownerName: ownerInfo?.name ?? "未分配",
       ownerStatus: ownerInfo?.status ?? "active",
       contacts: contacts.sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary)),
-      linkedLeads: linkedLeads.map((l) => ({
+      linkedLeads: linkedLeads.filter(canReadLead).map((l) => ({
         _id: l._id,
         name: l.name,
         type: l.type,
@@ -158,6 +172,9 @@ export const create = mutation({
 
     const trimmedName = args.name.trim();
     if (!trimmedName) throw businessError("客户名称不能为空");
+    if (args.primaryContact && !args.primaryContact.name.trim()) {
+      throw businessError("主联系人姓名不能为空");
+    }
 
     let ownerMemberId: string = actor.member._id;
     if (args.ownerMemberId && args.ownerMemberId !== actor.member._id) {
@@ -182,7 +199,7 @@ export const create = mutation({
       await ctx.runMutation(components.customerTags.api.set, { targetId: customerId, tags: args.tags });
     }
 
-    if (args.primaryContact && args.primaryContact.name.trim()) {
+    if (args.primaryContact) {
       await ctx.db.insert("contacts", {
         customerId,
         name: args.primaryContact.name.trim(),

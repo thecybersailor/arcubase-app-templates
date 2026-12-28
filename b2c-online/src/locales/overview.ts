@@ -1,0 +1,23 @@
+export const overviewZh: Record<string, string> = {
+  "{count} ready to ship": "{count} 笔订单待发货",
+  "{count} pending returns": "{count} 笔退货待处理",
+  "{count} out of stock": "{count} 项库存缺货",
+  "Recent orders": "最近订单",
+  "View all": "查看全部",
+  "Order value": "订单金额",
+  "Items ordered": "下单件数",
+  "Average order value": "平均订单金额",
+  "Top products": "热销商品",
+  "Units ordered": "下单件数",
+  "No items ordered": "暂无商品下单记录",
+  "compared with": "对比",
+  "Order value breakdown": "订单金额明细",
+  Shipping: "运费",
+  "Previous {count} days": "此前 {count} 天",
+  "Order value includes shipping and discounts. Cancelled orders are excluded. Refunds are recorded separately.":
+    "订单金额已计入运费并扣除折扣，不含已取消的订单。退款单独记录。",
+  "Order value over time": "订单金额趋势",
+  "Last {count} days": "最近 {count} 天",
+  Selected: "本期",
+  Previous: "上期",
+};

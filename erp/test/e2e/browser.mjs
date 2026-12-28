@@ -65,8 +65,18 @@ async function login(browser, username, member, home, mobile = false) {
     return page;
   }
   await title(page, home);
-  await page.locator("header.top").filter({ hasText: member }).waitFor();
-  await button(page, "退出登录").waitFor();
+  const header = page.locator("header.top");
+  assert.equal(await header.getByText(member, { exact: true }).count(), 0);
+  assert.equal(await button(header, "退出登录").count(), 0);
+  if (mobile) await click(page, "切换导航");
+  const account = button(page, "用户菜单，" + member);
+  await account.click();
+  await page.getByRole("menuitem", { name: "退出登录" }).waitFor();
+  await page.keyboard.press("Escape");
+  if (mobile) {
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+  }
   assert.deepEqual(errors, []);
   return page;
 }

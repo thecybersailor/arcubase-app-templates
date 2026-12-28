@@ -34,6 +34,7 @@ The [setup script](test/e2e/local.mjs) registers the exact frontend origin and c
 3. Release the order and assign the work or leave it available for pickup. [Print a traveler](src/Print.tsx) with order and operation QR codes using `@arcubase-packages/print`.
 4. On a shared touchscreen, sign in with the operator account at `/kiosk`. Choose the physical machine once per browser. Scan an operation code with a keyboard scanner followed by Enter. Claim the task if needed, start work, enter accepted and defective quantities, record any required measurements and submit. The [station](src/Kiosk.tsx) uses `@arcubase-packages/kiosk-react` and returns focus to the scanner after acceptance. If the result is uncertain, verify the pending submission before continuing. The [mobile flow](src/Tasks.tsx) starts at `/m/scan`.
 5. Review [postings and wages](arcubase/lib/production.ts) and monitor machine utilization. Stock movements depend on [material settings](arcubase/lib/materials.ts). For [work order imports](src/Orders.tsx), select a CSV or XLSX file up to 10 MB, choose the header and map the order number, product code and planned quantity. Each submission creates 1–100 orders in one transaction. Products need a default route. It has no device telemetry, camera scanner, native mini-program or external ERP integration.
+6. In [inventory posting](src/Secondary.tsx) at `/inventory/post`, select sales outbound, an outstanding line on a confirmed or in-production order, the warehouse and the shipment quantity. The line determines the product. [Posting](arcubase/lib/materials.ts) checks remaining demand and available stock, links the stock line to the sales line and updates delivered quantity in one transaction. The order closes after every line is delivered. Subsequent [MRP runs](arcubase/lib/planning.ts) use only outstanding quantities.
 
 ## Verification
 
@@ -53,3 +54,17 @@ node test/e2e/screens.mjs
 ```
 
 [Order journey](test/e2e/journey.mjs) covers sales demand through mobile reporting and stock reconciliation. [Station journey](test/e2e/station.mjs) creates a restricted process with a required measurement, saves a routing, downloads a traveler and reports at a fixed machine. [Control checks](test/e2e/controls-check.mjs) exercise keyboard focus, nested dialogs, machine selection, the full-screen date picker and mobile menus. Run the two write journeys sequentially because both update the same stock balances. Local artifacts stay under `.local-artifacts/`.
+
+## Connect an MCP client
+
+The [application HTTP router](arcubase/http.ts) mounts the business MCP endpoint. Set the backend variable `MCP_APP_ORIGIN` to the trusted frontend origin (scheme, host and non-default port, without a path or trailing slash). Use HTTPS for both origins outside loopback. Serve [the connection page](src/components/McpConnect.tsx) at `/mcp-connect` and preserve its query string when serving the frontend entry point.
+
+Open **MCP与智能体** for [JSON and TOML configuration examples](src/components/McpConnect.tsx). Merge the matching entry into your client configuration, preserving existing servers. Only approve connections you initiated with a trusted client. Access follows the current member’s business permissions and expires with the login credential. Use **MCP与智能体 → 管理我的授权 → 撤销授权** to revoke access.
+
+### Work orders and tasks
+
+Use the [MES functions](arcubase/mes.ts) with the same account as the workspace. Both queries return `null` without read access. See the [authorization and retry tests](test/mcp.test.ts).
+
+- `mes.searchWorkOrders` accepts an optional case-insensitive work order number fragment (`number`), `status` (`notStarted`, `running`, `finished`, or `cancelled`) and `overdue`. For example, `{"status":"running","overdue":true}` returns visible running orders past their planned end time, with production quantities.
+- `mes.myTasks` with `{}` returns unfinished operations assigned to the current member on open orders. Use `{"claimable":true}` for unassigned tasks the member can claim.
+- `mes.claimTask` takes an `operationId` from the claimable list and a unique `requestId`. It runs the [existing assignment checks](arcubase/lib/workOrders.ts) and shares the audit trail and request receipts with `mes.execute`. Retry the same operation with the same request ID. The result contains the operation `id` on success or an `error` on refusal.

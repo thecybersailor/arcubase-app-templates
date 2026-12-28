@@ -3,7 +3,8 @@ export type { Doc, TableNames };
 export type Snapshot = { [T in TableNames]: Doc<T>[] } & {
   me: { id: string; name: string; roles: string[] };
   members: { id: string; name: string; roles: string[] }[];
-  messages: { id: string; title: string; read: boolean }[];
+  unreadCount: number;
+  canViewInventory: boolean;
 };
 export type Props = {
   data: Snapshot;

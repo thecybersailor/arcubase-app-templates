@@ -163,6 +163,35 @@ export const createProduct = mutation({
     return { productId, variantId }
   },
 })
+export const updateProduct = mutation({
+  args: {
+    productId: v.id("products"),
+    title: v.optional(v.string()),
+    description: v.optional(v.string()),
+    imageUrls: v.optional(v.array(v.string())),
+    status: v.optional(v.union(v.literal("active"), v.literal("archived"), v.literal("draft"))),
+    prices: v.array(v.object({ variantId: v.id("productVariants"), priceMinor: v.int64() })),
+  },
+  handler: async (ctx, { productId, title, description, imageUrls, status, prices }) => {
+    await staff(ctx)
+    check((title === undefined || title.trim()) && (await ctx.db.get("products", productId)), "Invalid product")
+    check(new Set(prices.map((p) => p.variantId)).size === prices.length, "Invalid variant")
+    for (const { variantId, priceMinor } of prices) {
+      const variant = await ctx.db.get("productVariants", variantId)
+      check(variant?.productId === productId && priceMinor > 0n, "Invalid variant")
+    }
+    for (const { variantId, priceMinor } of prices) {
+      await ctx.db.patch("productVariants", variantId, { priceMinor })
+    }
+    const changes = {
+      ...(title !== undefined ? { title: title.trim() } : {}),
+      ...(description !== undefined ? { description } : {}),
+      ...(imageUrls !== undefined ? { imageUrls } : {}),
+      ...(status !== undefined ? { status } : {}),
+    }
+    if (Object.keys(changes).length) await ctx.db.patch("products", productId, changes)
+  },
+})
 export const setProductStatus = mutation({
   args: {
     productId: v.id("products"),

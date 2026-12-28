@@ -40,7 +40,7 @@ export function SettingsPage({
     <>
       <PageHeader
         title="系统设置与组织权限"
-        description="配置销售管道、丢单原因、线索开关，只读查看组织架构并分配 CRM 角色"
+        description="按权限查看销售阶段和组织架构，管理丢单原因、线索开关和 CRM 角色分配"
       />
 
       {canConfig && settings && (
@@ -69,7 +69,7 @@ export function SettingsPage({
           </div>
 
           <div className="border-t border-stone-100 pt-4">
-            <h3 className="mb-2 text-xs font-semibold text-stone-700">销售阶段</h3>
+            <h3 className="mb-2 text-xs font-semibold text-stone-700">销售阶段与默认赢单概率（只读）</h3>
             <div className="flex flex-wrap gap-2">
               {settings.stages.map((s) => (
                 <Badge key={s._id}>

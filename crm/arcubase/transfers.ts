@@ -400,7 +400,7 @@ export const direct = mutation({
       targetType: "customer",
       targetId: customerId,
       kind: "system",
-      body: `${actor.member.name} 直接转移客户负责人：${fromMember?.name ?? "原负责人"} → ${toMember.name}${cascaded > 0 ? `（连带转移 ${cascaded} 条进行中商机）` : ""}（原因：${reason}）`,
+      body: `${actor.member.name} 直接转移客户负责人：${fromMember?.name ?? "原负责人"} → ${toMember.name}${cascaded > 0 ? `（连带转移 ${cascaded} 条未关闭的线索或商机）` : ""}（原因：${reason}）`,
       author: actor.member,
     });
     return { transferredCount: 1 + cascaded };

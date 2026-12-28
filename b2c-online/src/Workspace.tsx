@@ -1,5 +1,30 @@
-import EcommerceChart from "./components/ecommerce-chart1";
-import { useEffect, useState } from "react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group";
+import { Kbd } from "@/components/ui/kbd";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { useI18n, LanguageSwitch } from "./i18n";
+import { useEffect, useState, useRef } from "react";
 import {
   Wallet,
   House,
@@ -15,38 +40,52 @@ import {
   Menu,
   Search,
   MessagesSquare,
-  ChevronRight,
+  PanelLeft,
   Layers,
   CalendarDays,
   Plus,
-  Truck,
+  Folder,
+  Package,
   Undo2,
-  Box,
+  X,
 } from "lucide-react";
 import {
   type Session,
   type Panel,
   type Context,
-  Photo,
-  Link,
-  date,
   Details,
   Action,
   minor,
   decimal,
 } from "./ui";
 import { OrderList, OrderDetail, Returns, fulfillment } from "./Orders";
-import { Catalog, CatalogForm } from "./Catalog";
+import {
+  Catalog,
+  CatalogForm,
+  CatalogPage,
+  ProductDetail,
+  NewProduct,
+} from "./Catalog";
 import { People, Person } from "./People";
 import { api } from "../arcubase/_generated/api";
+
+import {
+  productHref,
+  orderHref,
+  queryParam,
+  setParam,
+  useWorkspaceHash,
+} from "./navigation";
+import { Overview } from "./Overview";
+import "./shell.css";
 
 const menu = [
   ["Home", House],
   ["Orders", ShoppingBag],
-  ["Returns", null],
+  ["Returns", Undo2, "Orders"],
   ["Products", Tag],
-  ["Collections", null],
-  ["Inventory", null],
+  ["Collections", Folder, "Products"],
+  ["Inventory", Package, "Products"],
   ["Customers", Users],
   ["Discounts", BadgePercent],
   ["Content", Files],
@@ -58,32 +97,91 @@ const menu = [
 ] as const;
 type Page = (typeof menu)[number][0];
 const warehouse = new Set<Page>(["Home", "Orders", "Products", "Inventory"]);
+function decode(segment: string) {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return "";
+  }
+}
 export function Workspace(session: Session) {
+  const { t, locale } = useI18n();
   const { data, leave } = session;
   const manager = data.role === "manager";
   const shop = data.shops[0];
   const pages = menu.filter(([name]) => manager || warehouse.has(name));
-  const fromHash = () =>
-    pages.find(
-      ([name]) => "#" + encodeURIComponent(name) === location.hash,
-    )?.[0] ?? "Home";
-  const [page, setPage] = useState<Page>(fromHash);
-  const [panel, open] = useState<Panel | null>(null);
+
+  const { hash, requestLeave, pending, cancelLeave } = useWorkspaceHash();
+  const [name, rawId, ...extra] = hash.slice(1).split("?")[0].split("/");
+  const page = pages.find(([p]) => p === decode(name || "Home"))?.[0];
+  const id = rawId == null ? undefined : decode(rawId);
+  const parent =
+    page === "Returns"
+      ? "Orders"
+      : page === "Inventory" || page === "Collections"
+        ? "Products"
+        : page;
+  const [localPanel, setLocalPanel] = useState<Panel | null>(null);
+  const customer = page === "Customers" && queryParam("customer");
+  const ticket = page === "Support" && queryParam("ticket");
+  const panel: Panel | null =
+    customer && data.customers.some((c) => c._id === customer)
+      ? { view: "customer", id: customer }
+      : ticket && data.supportTickets.some((t) => t._id === ticket)
+        ? { view: "ticket", id: ticket }
+        : localPanel;
+  function open(p: Panel | null) {
+    if (p?.view === "customer" || p?.view === "ticket") setParam(p.view, p.id);
+    else if (customer || ticket) setParam(customer ? "customer" : "ticket", "");
+    else setLocalPanel(p);
+  }
+  const [collapsed, collapse] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [search, setSearch] = useState("");
+  const drafts = useRef(new Map<string, { body: string; visible: boolean }>());
+  const input = useRef<HTMLInputElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
   const [notice, notify] = useState("");
-  const [days, setDays] = useState(7);
+  const days = queryParam("days") === "30" ? 30 : 7;
+  function focusSearch() {
+    if (window.matchMedia("(max-width: 760px)").matches) setDrawer(true);
+    else collapse(false);
+    if (input.current?.offsetWidth) return input.current.focus();
+    requestAnimationFrame(() => input.current?.focus());
+  }
   useEffect(() => {
-    const sync = () => {
-      setPage(fromHash());
-      open(null);
+    function keyboard(e: KeyboardEvent) {
+      if (
+        document.querySelector(
+          ':is([role="dialog"],[role="alertdialog"])[data-state="open"]',
+        )
+      )
+        return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        focusSearch();
+      } else if (e.key === "Escape" && drawer) {
+        setDrawer(false);
+        toggle.current?.focus();
+      }
+    }
+    const screen = window.matchMedia("(max-width: 760px)");
+    function resetDrawer() {
       setDrawer(false);
       setSearch("");
-      window.scrollTo(0, 0);
+    }
+    screen.addEventListener("change", resetDrawer);
+    window.addEventListener("keydown", keyboard);
+    return () => {
+      screen.removeEventListener("change", resetDrawer);
+      window.removeEventListener("keydown", keyboard);
     };
-    window.addEventListener("hashchange", sync);
-    return () => window.removeEventListener("hashchange", sync);
-  }, [manager]);
+  }, [drawer]);
+  useEffect(() => {
+    setDrawer(false);
+    setSearch("");
+    setLocalPanel(null);
+  }, [hash.split("?")[0]]);
   useEffect(() => {
     if (notice) {
       const id = setTimeout(() => notify(""), 2400);
@@ -92,17 +190,13 @@ export function Workspace(session: Session) {
   }, [notice]);
   if (!shop)
     return (
-      <p role="alert">
-        Configure a shop before opening the merchant workspace.
-      </p>
+      <Alert variant="destructive">
+        <AlertDescription>
+          {t("Configure a shop before opening the merchant workspace.")}
+        </AlertDescription>
+      </Alert>
     );
-  function go(name: Page) {
-    location.hash = name;
-    setSearch("");
-    setDrawer(false);
-    open(null);
-  }
-  const currency = new Intl.NumberFormat("en-US", {
+  const currency = new Intl.NumberFormat(locale, {
     style: "currency",
     currency: shop.currency,
     minimumFractionDigits: 2,
@@ -150,196 +244,388 @@ export function Workspace(session: Session) {
           : page === "Discounts"
             ? "discount"
             : null;
-  const results = [
-    ...pages.map(([name]) => ({
-      label: name,
-      type: "Page",
-      show: () => go(name),
-    })),
-    ...orders.map((o) => ({
-      label: o.number + " · " + o.shippingAddress.recipient + " · " + o.email,
-      type: "Order",
-      show: () => open({ view: "order", id: o._id }),
-    })),
-    ...data.productVariants.map((v) => ({
-      label:
-        data.products.find((p) => p._id === v.productId)?.title + " · " + v.sku,
-      type: "Product",
-      show: () => open({ view: "item", id: v.productId }),
-    })),
-    ...data.customers.map((c) => ({
-      label: c.displayName + " · " + c.email,
-      type: "Customer",
-      show: () => open({ view: "customer", id: c._id }),
-    })),
-  ]
-    .filter((r) => r.label.toLowerCase().includes(search.trim().toLowerCase()))
-    .slice(0, 9);
+
+  const term = search.trim().toLowerCase();
+  const results = !term
+    ? []
+    : [
+        ...pages.map(([name]) => ({
+          label: name,
+          type: "Page",
+          href: "#" + encodeURIComponent(name),
+        })),
+        ...orders.map((o) => ({
+          label: [o.number, o.shippingAddress.recipient, o.email]
+            .filter(Boolean)
+            .join(" · "),
+          type: "Order",
+          href: orderHref(o._id),
+        })),
+        ...data.products.flatMap((p) => {
+          const variants = data.productVariants.filter(
+            (v) => v.productId === p._id,
+          );
+          return variants.length && !p.title.toLowerCase().includes(term)
+            ? variants.map((v) => ({
+                label: p.title + " · " + v.sku,
+                type: "Product",
+                href: productHref(p._id, v._id),
+              }))
+            : [{ label: p.title, type: "Product", href: productHref(p._id) }];
+        }),
+        ...(manager
+          ? data.customers.map((c) => ({
+              label: c.displayName + " · " + c.email,
+              type: "Customer",
+              href: "#Customers?customer=" + encodeURIComponent(c._id),
+            }))
+          : []),
+      ]
+        .filter(
+          (r) =>
+            r.label.toLowerCase().includes(term) ||
+            (r.type === "Page" && t(r.label).toLowerCase().includes(term)),
+        )
+        .slice(0, 9);
   const Icon = menu.find(([name]) => name === page)?.[1] ?? Layers;
+  const invalid =
+    !page ||
+    extra.length ||
+    (id !== undefined &&
+      (!id ||
+        !["Collections", "Discounts", "Products", "Orders"].includes(page) ||
+        (page === "Products" && id === "new" && !manager)));
+  function dismiss() {
+    setSearch("");
+    setDrawer(false);
+  }
   return (
-    <>
-      <div className="top">
-        <button
-          aria-label="Toggle menu"
-          className="hamburger"
+    <div
+      className={
+        "merchant-shell" +
+        (collapsed ? " minimized" : "") +
+        (drawer ? " expanded" : "")
+      }
+    >
+      <div className="mobile-nav">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          ref={toggle}
+          aria-label={t("Toggle menu")}
+          aria-expanded={drawer}
           onClick={() => setDrawer(!drawer)}
         >
           <Menu />
-        </button>
-        <div className="brand">
-          <Layers />
-          Arcubase
-        </div>
-        <div className="finder">
-          <label className="search">
-            <Search />
-            <input
-              type="search"
-              placeholder="Search"
-              aria-label="Search store"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") setSearch("");
-                if (e.key === "Enter" && search && results[0]) {
-                  results[0].show();
-                  setSearch("");
-                }
-              }}
-              onBlur={() => setTimeout(() => setSearch(""), 175)}
-            />
-          </label>
-          {search && (
-            <section>
-              {results.length ? (
-                results.map((r, i) => (
-                  <button
-                    key={i}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => {
-                      r.show();
-                      setSearch("");
-                    }}
-                  >
-                    {r.label}
-                    <small>{r.type}</small>
-                  </button>
-                ))
-              ) : (
-                <p>No matching records</p>
-              )}
-            </section>
-          )}
-        </div>
-        <div className="identity">
-          {!leave && <small>Local demo</small>}
-          <span>{shop.name}</span>
-          <b>{shop.name.slice(0, 2).toUpperCase()}</b>
-          {leave && (
-            <button aria-label="Sign out" onClick={leave}>
-              <LogOut />
-            </button>
-          )}
-        </div>
+        </Button>
+        <span>{shop.name}</span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={t("Open search")}
+          onClick={focusSearch}
+        >
+          <Search />
+        </Button>
       </div>
       {drawer && (
-        <button
-          aria-label="Dismiss menu"
-          className="shade"
-          onClick={() => setDrawer(false)}
+        <Button
+          type="button"
+          variant="ghost"
+          className="menu-shade"
+          aria-label={t("Dismiss menu")}
+          onClick={dismiss}
         />
       )}
-      <nav className={drawer ? "shown" : ""}>
-        {pages.map(([name, Icon]) => (
-          <div key={name} className={name === "Settings" ? "bottom" : ""}>
-            {name === "Online Store" && <h4>Sales channels</h4>}
-            <button
-              className={!Icon ? "child" : ""}
-              aria-current={name === page ? "page" : undefined}
-              onClick={() => go(name)}
-            >
-              {Icon && <Icon />}
-              {name}
-              {name === "Orders" && ready > 0 && (
-                <small aria-hidden>{ready}</small>
+      <nav className="sidebar" aria-label={t("Store navigation")}>
+        <div className="sidebar-brand">
+          <Layers />
+          <b>Arcubase</b>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="desktop-toggle"
+            aria-label={t(collapsed ? "Expand sidebar" : "Collapse sidebar")}
+            onClick={() => collapse(!collapsed)}
+          >
+            <PanelLeft />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="drawer-close"
+            aria-label={t("Close menu")}
+            onClick={dismiss}
+          >
+            <X />
+          </Button>
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="mini-search"
+          aria-label={t("Open search")}
+          onClick={focusSearch}
+        >
+          <Search />
+        </Button>
+        <div
+          className="finder"
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget)) setSearch("");
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && search) {
+              e.stopPropagation();
+              setSearch("");
+              input.current?.focus();
+              return;
+            }
+            if (!results.length || e.nativeEvent.isComposing) return;
+            const links = [...e.currentTarget.querySelectorAll("a")];
+            const index = links.findIndex((a) => a === e.target);
+            if (e.key === "Enter" && index < 0) links[0]?.click();
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              const next =
+                e.key === "ArrowDown"
+                  ? (index + 1) % links.length
+                  : index < 0
+                    ? links.length - 1
+                    : index - 1;
+              (links[next] ?? input.current)?.focus();
+            }
+          }}
+        >
+          <InputGroup className="border-transparent bg-[#1e1e1e]">
+            <InputGroupInput
+              className="text-white placeholder:text-neutral-300"
+              type="search"
+              ref={input}
+              aria-label={t("Search store")}
+              placeholder={t("Search")}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <InputGroupAddon className="text-neutral-400">
+              <Search />
+            </InputGroupAddon>
+            {!search && (
+              <InputGroupAddon align="inline-end">
+                <Kbd className="bg-white/10 text-neutral-300">⌘ K</Kbd>
+              </InputGroupAddon>
+            )}
+          </InputGroup>
+          {search.trim() && (
+            <div className="search-results">
+              {results.length ? (
+                results.map((r) => (
+                  <a key={r.href} href={r.href} onClick={dismiss}>
+                    <span>{r.type === "Page" ? t(r.label) : r.label}</span>
+                    <small>{t(r.type)}</small>
+                  </a>
+                ))
+              ) : (
+                <p>{t("No matching records")}</p>
               )}
-            </button>
-          </div>
-        ))}
-      </nav>
-      <main className="workspace">
-        <div className="page-title">
-          <h1>
-            <Icon />
-            {page}
-          </h1>
-          {dashboard && (
-            <label className="period">
-              <CalendarDays />
-              <select
-                aria-label="Date range"
-                value={days}
-                onChange={(e) => setDays(Number(e.target.value))}
-              >
-                <option value={7}>Last 7 days</option>
-                <option value={30}>Last 30 days</option>
-              </select>
-            </label>
-          )}
-          {manager && add && (
-            <button className="primary" onClick={() => open({ view: add })}>
-              <Plus />
-              Add {add}
-            </button>
+            </div>
           )}
         </div>
-        {dashboard ? (
-          <Overview
-            {...context}
-            {...{ days, go, ready }}
-            analytics={page === "Analytics"}
-          />
-        ) : page === "Orders" ? (
-          <OrderList {...context} orders={orders} />
-        ) : page === "Returns" ? (
-          <Returns {...context} />
-        ) : page === "Finance" || page === "Customers" || page === "Support" ? (
-          <People {...context} page={page} />
-        ) : page === "Settings" ? (
-          <section className="pad">
-            <h2>Store details</h2>
-            <Action
-              label="Save settings"
-              submit={(v) =>
-                context.run(api.admin.settings, {
-                  name: v("name"),
-                  shippingMinor: minor(v("shipping")),
-                })
-              }
+        <div className="menu-pages">
+          {pages.map(([name, Item, group]) => {
+            if (group && parent !== group) return null;
+            return (
+              <div
+                key={name}
+                className={name === "Settings" ? "settings-nav" : ""}
+              >
+                {name === "Online Store" && <h4>{t("Sales channels")}</h4>}
+                <a
+                  href={"#" + encodeURIComponent(name)}
+                  aria-label={t(name)}
+                  title={t(name)}
+                  className={group ? "subpage" : ""}
+                  aria-current={page === name ? "page" : undefined}
+                  onClick={dismiss}
+                >
+                  <Item />
+                  <span>{t(name)}</span>
+                  {name === "Orders" && ready > 0 && (
+                    <small aria-hidden>{ready}</small>
+                  )}
+                </a>
+              </div>
+            );
+          })}
+        </div>
+        <LanguageSwitch />
+        <div className="identity">
+          <b title={shop.name}>{shop.name.slice(0, 2).toUpperCase()}</b>
+          <span>
+            {shop.name}
+            {!leave && <small>{t("Local demo")}</small>}
+          </span>
+          {leave && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={t("Sign out")}
+              onClick={() => {
+                requestLeave(leave);
+              }}
             >
-              <label>
-                Store name
-                <input required name="name" defaultValue={shop.name} />
-              </label>
-              <label>
-                Shipping rate ({shop.currency})
-                <input
-                  required
-                  name="shipping"
-                  defaultValue={decimal(shop.shippingMinor)}
-                />
-              </label>
-            </Action>
-            <h3>Locations</h3>
-            {data.locations.map((l) => (
-              <p key={l._id}>
-                {l.name} · {l.code}
-              </p>
-            ))}
-            <button onClick={() => go("Inventory")}>Manage inventory</button>
-          </section>
+              <LogOut />
+            </Button>
+          )}
+        </div>
+      </nav>
+      <main className="workspace" key={hash.split("?")[0]} inert={drawer}>
+        {invalid ? (
+          <div>
+            <h1>{t("Page unavailable")}</h1>
+            <a className="link" href={"#" + encodeURIComponent(page ?? "Home")}>
+              {t("Back to {page}", { page: t(page ?? "Home") })}
+            </a>
+          </div>
+        ) : page === "Products" && id ? (
+          id === "new" ? (
+            <NewProduct {...context} />
+          ) : (
+            <ProductDetail
+              {...context}
+              id={id}
+              variantId={queryParam("variant") || undefined}
+            />
+          )
+        ) : (page === "Collections" || page === "Discounts") && id ? (
+          <CatalogPage {...context} page={page} id={id} />
+        ) : page === "Orders" && id ? (
+          <OrderDetail {...context} id={id} />
         ) : (
-          <Catalog {...context} page={page} />
+          <>
+            <div className="page-title">
+              <h1>
+                <Icon />
+                {t(page!)}
+              </h1>
+              {dashboard && (
+                <Field className="period">
+                  <FieldLabel className="sr-only" htmlFor="dashboard-days">
+                    {t("Date range")}
+                  </FieldLabel>
+                  <CalendarDays aria-hidden />
+                  <NativeSelect
+                    id="dashboard-days"
+                    className="pl-[34px] font-medium"
+                    value={days}
+                    onChange={(e) =>
+                      setParam(
+                        "days",
+                        e.target.value === "7" ? "" : e.target.value,
+                      )
+                    }
+                  >
+                    <NativeSelectOption value={7}>
+                      {t("Last {count} days", { count: 7 })}
+                    </NativeSelectOption>
+                    <NativeSelectOption value={30}>
+                      {t("Last {count} days", { count: 30 })}
+                    </NativeSelectOption>
+                  </NativeSelect>
+                </Field>
+              )}
+
+              {manager &&
+                add &&
+                (add !== "location" ? (
+                  <Button asChild>
+                    <a
+                      href={
+                        add === "product"
+                          ? "#Products/new"
+                          : "#" + page + "/new"
+                      }
+                    >
+                      <Plus />
+                      {t("Add " + add)}
+                    </a>
+                  </Button>
+                ) : (
+                  <Button type="button" onClick={() => open({ view: add })}>
+                    <Plus />
+                    {t("Add " + add)}
+                  </Button>
+                ))}
+            </div>
+            {dashboard ? (
+              <Overview
+                {...context}
+                {...{ days, ready }}
+                analytics={page === "Analytics"}
+              />
+            ) : page === "Orders" ? (
+              <OrderList {...context} orders={orders} />
+            ) : page === "Returns" ? (
+              <Returns {...context} />
+            ) : page === "Finance" ||
+              page === "Customers" ||
+              page === "Support" ? (
+              <People {...context} page={page} />
+            ) : page === "Settings" ? (
+              <Card className="pad block border-0">
+                <h2>{t("Store details")}</h2>
+                <Action
+                  label="Save settings"
+                  submit={(v) =>
+                    context.run(api.admin.settings, {
+                      name: v("name"),
+                      shippingMinor: minor(v("shipping")),
+                    })
+                  }
+                >
+                  <Field>
+                    <FieldLabel htmlFor="store-name">
+                      {t("Store name")}
+                    </FieldLabel>
+                    <Input
+                      id="store-name"
+                      required
+                      name="name"
+                      defaultValue={shop.name}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="shipping-rate">
+                      {t("Shipping rate")} ({shop.currency})
+                    </FieldLabel>
+                    <Input
+                      id="shipping-rate"
+                      required
+                      name="shipping"
+                      defaultValue={decimal(shop.shippingMinor)}
+                    />
+                  </Field>
+                </Action>
+                <h3>{t("Locations")}</h3>
+                {data.locations.map((l) => (
+                  <p key={l._id}>
+                    {l.name} · {l.code}
+                  </p>
+                ))}
+                <a className="link" href="#Inventory">
+                  {t("Manage inventory")}
+                </a>
+              </Card>
+            ) : (
+              <Catalog {...context} page={page} />
+            )}
+          </>
         )}
       </main>
       {panel && (
@@ -347,214 +633,55 @@ export function Workspace(session: Session) {
           key={JSON.stringify(panel)}
           title={
             {
-              order: "Order details",
               stock: "Adjust inventory",
-              product: "Add product",
-              item: "Product details",
               customer: "Customer details",
               ticket: "Support ticket",
-              collection: "Add collection",
+
               location: "Add location",
-              discount: "Add discount",
             }[panel.view]
           }
           close={() => open(null)}
         >
-          {panel.view === "order" ? (
-            <OrderDetail {...context} id={panel.id} />
-          ) : panel.view === "customer" || panel.view === "ticket" ? (
-            <Person {...context} panel={panel} />
+          {panel.view === "customer" || panel.view === "ticket" ? (
+            <Person {...context} panel={panel} drafts={drafts.current} />
           ) : (
             <CatalogForm {...context} panel={panel} />
           )}
         </Details>
       )}
+      {pending && (
+        <AlertDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) cancelLeave();
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {t("Discard unsaved changes?")}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {t("Your edits will be lost if you leave this page.")}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{t("Keep editing")}</AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                onClick={pending.proceed}
+              >
+                {t("Discard")}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
       {notice && !panel && (
         <div role="status" className="notice">
-          {notice}
+          {t(notice)}
         </div>
       )}
-    </>
-  );
-}
-
-function Overview(
-  ctx: Context & {
-    days: number;
-    go: (page: Page) => void;
-    analytics: boolean;
-    ready: number;
-  },
-) {
-  const { data, money, days, analytics, go, ready, open } = ctx;
-  const dates = Array.from({ length: days }, (_, i) => {
-    const day = new Date();
-    day.setHours(0, 0, 0, 0);
-    return day.setDate(day.getDate() + i - days + 1);
-  });
-  const orders = data.orders
-    .filter((o) => o.placedAt >= dates[0] && o.status !== "cancelled")
-    .sort((a, b) => b.placedAt - a.placedAt);
-  if (data.role === "fulfillment")
-    return (
-      <>
-        <section className="tasks">
-          <button onClick={() => go("Orders")}>
-            <Truck />
-            {ready} ready to ship
-            <ChevronRight />
-          </button>
-          <button onClick={() => go("Inventory")}>
-            <Box />
-            Inventory
-            <ChevronRight />
-          </button>
-        </section>
-        <section>
-          <header>
-            <h2>Recent orders</h2>
-          </header>
-          <OrderList {...ctx} orders={orders} compact />
-        </section>
-      </>
-    );
-  const total = orders.reduce((sum, o) => sum + o.totalMinor, 0n);
-  const amount = dates.map((day, i) =>
-    orders
-      .filter(
-        (o) => o.placedAt >= day && o.placedAt < (dates[i + 1] ?? Infinity),
-      )
-      .reduce((sum, o) => sum + o.totalMinor, 0n),
-  );
-  const chartData = dates.map((start, i) => {
-    const lo = new Date(start),
-      hi = new Date(start);
-    lo.setDate(lo.getDate() - days);
-    hi.setDate(hi.getDate() - days + 1);
-    const prior = data.orders
-      .filter(
-        (o) =>
-          o.status !== "cancelled" &&
-          o.placedAt >= lo.getTime() &&
-          o.placedAt < hi.getTime(),
-      )
-      .reduce((n, o) => n + o.totalMinor, 0n);
-    return {
-      day: date(start),
-      current: Number(amount[i]) / 100,
-      previous: Number(prior) / 100,
-      exact: amount[i],
-      prior,
-    };
-  });
-  const products = data.products
-    .map((product) => ({
-      product,
-      count: data.orderLines
-        .filter(
-          (l) =>
-            orders.some((o) => o._id === l.orderId) &&
-            data.productVariants.some(
-              (v) => v._id === l.variantId && v.productId === product._id,
-            ),
-        )
-        .reduce((sum, l) => sum + l.quantity, 0n),
-    }))
-    .filter((p) => p.count > 0n)
-    .sort((a, b) => Number(b.count - a.count));
-  const metrics = [
-    ["Order value", money(total)],
-    ["Orders", orders.length],
-    ["Items ordered", products.reduce((s, p) => s + p.count, 0n)],
-    [
-      "Average order value",
-      money(
-        orders.length
-          ? (total + BigInt(orders.length >> 1)) / BigInt(orders.length)
-          : 0n,
-      ),
-    ],
-  ];
-  return (
-    <>
-      <section className="metrics">
-        {metrics.map(([label, value]) => (
-          <div key={label}>
-            <span>{label}</span>
-            <strong>{value}</strong>
-          </div>
-        ))}
-      </section>
-      {!analytics && (
-        <section className="tasks">
-          <button onClick={() => go("Orders")}>
-            <Truck />
-            {ready} ready to ship
-            <ChevronRight />
-          </button>
-          {data.role === "manager" && (
-            <button onClick={() => go("Returns")}>
-              <Undo2 />
-              {
-                data.returns.filter(
-                  (r) => r.status !== "rejected" && r.status !== "received",
-                ).length
-              }{" "}
-              pending returns
-              <ChevronRight />
-            </button>
-          )}
-          <button onClick={() => go("Inventory")}>
-            <Box />
-            {
-              data.inventoryLevels.filter((l) => l.onHand <= l.committed).length
-            }{" "}
-            out of stock
-            <ChevronRight />
-          </button>
-        </section>
-      )}
-      <div className="reports">
-        <EcommerceChart
-          chartData={chartData}
-          money={money}
-          currency={data.shops[0].currency}
-        />
-        <section>
-          <header>
-            <h2>Top products</h2>
-            <small>Units ordered</small>
-          </header>
-          {products.length ? (
-            products
-              .slice(0, analytics ? undefined : 4)
-              .map(({ product, count }) => (
-                <button
-                  key={product._id}
-                  className="rank"
-                  onClick={() => open({ view: "item", id: product._id })}
-                >
-                  <Photo product={product} />
-                  <span>{product.title}</span>
-                  <strong>{count}</strong>
-                </button>
-              ))
-          ) : (
-            <p>No items ordered</p>
-          )}
-        </section>
-      </div>
-      <section>
-        <header>
-          <h2>Recent orders</h2>
-          <Link onClick={() => go("Orders")}>View all</Link>
-        </header>
-        <OrderList {...ctx} orders={orders.slice(0, 6)} compact />
-      </section>
-      <small>
-        Order value includes shipping and discounts. Cancelled orders are
-        excluded. Refunds are recorded separately.
-      </small>
-    </>
+    </div>
   );
 }

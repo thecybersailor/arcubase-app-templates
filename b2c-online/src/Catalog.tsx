@@ -1,42 +1,85 @@
-import { useState } from "react";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { TableCell, TableRow } from "@/components/ui/table";
+import { useI18n } from "./i18n";
 import { api } from "../arcubase/_generated/api";
 import {
   Action,
   Badge,
-  Link,
+  type Snapshot,
   List,
+  StatusViews,
   Photo,
-  minor,
   type Context,
   type Panel,
 } from "./ui";
+import { productHref, queryParam, setParam } from "./navigation";
+import "./catalog.css";
+export { CatalogPage } from "./CatalogPages";
+export { ProductDetail, NewProduct } from "./ProductEditor";
+
+function inventoryRows(data: Snapshot) {
+  const products = new Map(data.products.map((p) => [p._id, p]));
+  const locations = data.locations.filter((l) => l.active);
+  const levels = new Map(
+    data.inventoryLevels.map((level) => [
+      JSON.stringify([level.variantId, level.locationId]),
+      level,
+    ]),
+  );
+  return data.productVariants.flatMap((v) => {
+    const product = products.get(v.productId);
+    return locations.map((l) => {
+      const id = JSON.stringify([v._id, l._id]);
+      const level = levels.get(id);
+      const onHand = level?.onHand ?? 0n;
+      const committed = level?.committed ?? 0n;
+      return {
+        id,
+        v,
+        l,
+        product,
+        onHand,
+        committed,
+        out: !!level && onHand <= committed,
+      };
+    });
+  });
+}
+
+export const outOfStockCount = (data: Snapshot) =>
+  inventoryRows(data).filter((row) => row.out).length;
 
 export function Catalog(ctx: Context & { page: string }) {
+  const { t } = useI18n();
   const { page, data, money, open } = ctx;
   const { products, productVariants, locations, inventoryLevels } = data;
+  const manager = data.role === "manager";
+  const status = queryParam("status");
   if (page === "Inventory") {
-    const rows = productVariants.flatMap((v) =>
-      locations
-        .filter((l) => l.active)
-        .map((l) => {
-          const product = products.find((p) => p._id === v.productId);
-          const level = inventoryLevels.find(
-            (s) => s.locationId === l._id && s.variantId === v._id,
-          );
-          return {
-            id: JSON.stringify([v._id, l._id]),
-            product,
-            v,
-            l,
-            onHand: level?.onHand ?? 0n,
-            committed: level?.committed ?? 0n,
-          };
-        }),
-    );
+    const location = queryParam("location");
+    const rows = inventoryRows(data);
     return (
       <List
-        rows={rows}
         name="inventory"
+        rows={rows.filter(
+          (r) =>
+            (!location || r.l._id === location) && (status !== "out" || r.out),
+        )}
+        sorts={{
+          Product: (r) => r.product?.title ?? "",
+          SKU: (r) => r.v.sku,
+          Location: (r) => r.l.name,
+          Committed: (r) => r.committed,
+          Available: (r) => r.onHand - r.committed,
+          "On hand": (r) => r.onHand,
+        }}
         terms={(r) => [r.product?.title, r.v.sku, r.l.name].join(" ")}
         headers={[
           "Product",
@@ -45,29 +88,69 @@ export function Catalog(ctx: Context & { page: string }) {
           "Committed",
           "Available",
           "On hand",
-          "",
+          ...(manager ? [""] : []),
         ]}
         render={(r) => (
-          <tr key={r.id}>
-            <td>
-              <Photo product={r.product} />
-              {r.product?.title}
-            </td>
-            <td>{r.v.sku}</td>
-            <td>{r.l.name}</td>
-            <td>{r.committed}</td>
-            <td>{r.onHand - r.committed}</td>
-            <td>{r.onHand}</td>
-            <td>
-              {data.role === "manager" && (
-                <button onClick={() => open({ view: "stock", id: r.id })}>
-                  Adjust
-                </button>
+          <TableRow key={r.id}>
+            <TableCell>
+              {r.product ? (
+                <a
+                  className="catalog-link"
+                  href={productHref(r.product._id, r.v._id)}
+                >
+                  <Photo product={r.product} />
+                  <span>{r.product.title}</span>
+                </a>
+              ) : (
+                t("Unavailable product")
               )}
-            </td>
-          </tr>
+            </TableCell>
+            <TableCell>
+              <span className="catalog-code">{r.v.sku}</span>
+            </TableCell>
+            <TableCell>{r.l.name}</TableCell>
+            <TableCell>{r.committed}</TableCell>
+            <TableCell>{r.onHand - r.committed}</TableCell>
+            <TableCell>{r.onHand}</TableCell>
+            {manager && (
+              <TableCell>
+                <Button
+                  variant="outline"
+                  type="button"
+                  onClick={() => open({ view: "stock", id: r.id })}
+                >
+                  {t("Adjust")}
+                </Button>
+              </TableCell>
+            )}
+          </TableRow>
         )}
-      />
+      >
+        <NativeSelect
+          aria-label={t("Location")}
+          value={location}
+          onChange={(e) => setParam("location", e.target.value)}
+        >
+          <NativeSelectOption value="">{t("All locations")}</NativeSelectOption>
+          {locations
+            .filter((l) => l.active)
+            .map((l) => (
+              <NativeSelectOption key={l._id} value={l._id}>
+                {l.name}
+              </NativeSelectOption>
+            ))}
+        </NativeSelect>
+        <NativeSelect
+          aria-label={t("Stock status")}
+          value={status}
+          onChange={(e) => setParam("status", e.target.value)}
+        >
+          <NativeSelectOption value="">{t("All stock")}</NativeSelectOption>
+          <NativeSelectOption value="out">
+            {t("Out of stock")}
+          </NativeSelectOption>
+        </NativeSelect>
+      </List>
     );
   }
   if (page === "Collections")
@@ -75,23 +158,33 @@ export function Catalog(ctx: Context & { page: string }) {
       <List
         name="collections"
         rows={data.collections}
+        sorts={{
+          Collection: (r) => r.title,
+          Status: (r) => Number(r.published),
+          Products: (r) =>
+            data.collectionProducts.filter((cp) => cp.collectionId === r._id)
+              .length,
+        }}
         terms={(r) => r.title}
         headers={["Collection", "Status", "Products"]}
         render={(r) => (
-          <tr key={r._id}>
-            <td>{r.title}</td>
-            <td>
+          <TableRow key={r._id}>
+            <TableCell>
+              <a href={"#Collections/" + encodeURIComponent(r._id)}>
+                {r.title}
+              </a>
+            </TableCell>
+            <TableCell>
               <Badge text={r.published ? "published" : "draft"} />
-            </td>
-            <td>
-              {data.collectionProducts
-                .filter((cp) => cp.collectionId === r._id)
-                .map(
-                  (cp) => products.find((p) => p._id === cp.productId)?.title,
-                )
-                .join(", ")}
-            </td>
-          </tr>
+            </TableCell>
+            <TableCell>
+              {
+                data.collectionProducts.filter(
+                  (cp) => cp.collectionId === r._id,
+                ).length
+              }
+            </TableCell>
+          </TableRow>
         )}
       />
     );
@@ -100,86 +193,158 @@ export function Catalog(ctx: Context & { page: string }) {
       <List
         name="discounts"
         rows={data.discounts}
+        sorts={{
+          Code: (r) => r.code,
+          Status: (r) => Number(r.active),
+          Orders: (r) =>
+            data.orders.filter((o) => o.discountId === r._id).length,
+        }}
         terms={(r) => r.code}
         headers={["Code", "Status", "Value", "Orders"]}
         render={(r) => (
-          <tr key={r._id}>
-            <td>{r.code}</td>
-            <td>
-              <Badge text={r.active ? "active" : "inactive"} />
-            </td>
-            <td>
+          <TableRow key={r._id}>
+            <TableCell>
+              <a href={"#Discounts/" + encodeURIComponent(r._id)}>{r.code}</a>
+            </TableCell>
+            <TableCell>
+              <Badge
+                text={r.active ? "active" : "inactive"}
+                label={t(r.active ? "Enabled" : "Disabled")}
+              />
+            </TableCell>
+            <TableCell>
               {r.rule.kind === "percentage"
                 ? Number(r.rule.basisPoints) / 100 + "%"
                 : money(r.rule.amountMinor)}
-            </td>
-            <td>{data.orders.filter((o) => o.discountId === r._id).length}</td>
-          </tr>
+            </TableCell>
+            <TableCell>
+              {data.orders.filter((o) => o.discountId === r._id).length}
+            </TableCell>
+          </TableRow>
         )}
       />
     );
   if (page === "Content")
     return (
-      <section className="pad">
-        <h2>Product media</h2>
+      <Card className="pad block">
+        <h2>{t("Product media")}</h2>
         <div className="gallery">
           {products.flatMap((p) =>
             p.imageUrls.map((src, i) => (
-              <button
-                key={p._id + i}
-                onClick={() => open({ view: "item", id: p._id })}
-              >
+              <a key={p._id + i} href={productHref(p._id)}>
                 <img src={src} alt="" />
                 {p.title}
-              </button>
+              </a>
             )),
           )}
         </div>
-        {!products.some((p) => p.imageUrls.length) && <p>No product images</p>}
-      </section>
+        {!products.some((p) => p.imageUrls.length) && (
+          <p>{t("No product images")}</p>
+        )}
+      </Card>
     );
-  const rows = productVariants.flatMap((v) =>
-    products
+  const online = page === "Online Store";
+  const query = queryParam("q").trim().toLowerCase();
+  const rows = products.flatMap((p) => {
+    if (online ? p.status !== "active" : status && p.status !== status)
+      return [];
+    const variants = productVariants.filter(
+      (v) => v.productId === p._id && (!online || v.active),
+    );
+    if (online && !variants.length) return [];
+    const matches = query
+      ? variants.filter((v) => v.sku.toLowerCase().includes(query))
+      : [];
+    const match =
+      matches.find((v) => v.sku.toLowerCase() === query) ??
+      (matches.length === 1 ? matches[0] : undefined);
+    const prices = variants
+      .map((v) => v.priceMinor)
+      .sort((a, b) => (a === b ? 0 : a < b ? -1 : 1));
+    const available = inventoryLevels
       .filter(
-        (p) =>
-          p._id === v.productId &&
-          (page !== "Online Store" || (p.status === "active" && v.active)),
+        (l) =>
+          variants.some((v) => v._id === l.variantId) &&
+          locations.some((loc) => loc.active && loc._id === l.locationId),
       )
-      .map((p) => ({ p, v })),
-  );
+      .reduce((sum, l) => sum + l.onHand - l.committed, 0n);
+    return [{ p, variants, match, prices, available }];
+  });
   return (
     <List
       name="products"
+      selectLabel={(r) => r.p.title}
       rows={rows}
-      terms={({ p, v }) => p.title + " " + v.sku}
+      empty={
+        !products.length ? (
+          <div>
+            <h2>{t("No products yet")}</h2>
+            {manager && (
+              <Button asChild>
+                <a href="#Products/new">{t("Add your first product")}</a>
+              </Button>
+            )}
+          </div>
+        ) : online && !rows.length ? (
+          t("No active products in the online store")
+        ) : undefined
+      }
+      sorts={{
+        Product: (r) => r.p.title,
+        Status: (r) => r.p.status,
+        Variants: (r) => r.variants.length,
+        Available: (r) => r.available,
+        Price: (r) => r.prices[0] ?? 0n,
+      }}
+      terms={({ p, variants }) =>
+        [p.title, ...variants.map((v) => v.sku)].join(" ")
+      }
       headers={[
         "Product",
         "Status",
-        "SKU",
-        ...(data.role === "manager" ? ["Price"] : []),
+        "Variants",
+        ...(manager ? ["Price"] : []),
         "Available",
       ]}
-      render={({ p, v }) => (
-        <tr key={v._id}>
-          <td>
-            <Link onClick={() => open({ view: "item", id: p._id })}>
+      render={({ p, variants, match, prices, available }) => (
+        <TableRow key={p._id}>
+          <TableCell>
+            <a className="catalog-link" href={productHref(p._id, match?._id)}>
               <Photo product={p} />
-              {p.title}
-            </Link>
-          </td>
-          <td>
+              <span>
+                {p.title}
+                {(match || variants.length === 1) && (
+                  <small>{(match ?? variants[0]).sku}</small>
+                )}
+              </span>
+            </a>
+          </TableCell>
+          <TableCell>
             <Badge text={p.status} />
-          </td>
-          <td>{v.sku}</td>
-          {data.role === "manager" && <td>{money(v.priceMinor)}</td>}
-          <td>
-            {inventoryLevels
-              .filter((l) => l.variantId === v._id)
-              .reduce((n, l) => n + l.onHand - l.committed, 0n)}
-          </td>
-        </tr>
+          </TableCell>
+          <TableCell>{variants.length}</TableCell>
+          {manager && (
+            <TableCell>
+              {!prices.length
+                ? "—"
+                : prices[0] === prices.at(-1)
+                  ? money(prices[0])
+                  : money(prices[0]) + " – " + money(prices.at(-1)!)}
+            </TableCell>
+          )}
+          <TableCell>{available}</TableCell>
+        </TableRow>
       )}
-    />
+    >
+      {online ? (
+        <small>{t("Active products and variants")}</small>
+      ) : (
+        <StatusViews
+          name="Product status"
+          values={["active", "draft", "archived"]}
+        />
+      )}
+    </List>
   );
 }
 
@@ -188,130 +353,13 @@ export function CatalogForm({
   data,
   open,
   run,
-  money,
 }: Context & { panel: Panel }) {
-  const [values, setValues] = useState<string[]>([]);
-  const [kind, setKind] = useState("percentage");
+  const { t } = useI18n();
   const save = async (p: Promise<unknown>) => {
     await p;
     open(null);
   };
   const locations = data.locations.filter((l) => l.active);
-  if (panel.view === "product")
-    return (
-      <Action
-        label="Create product"
-        submit={(v) => {
-          const name = v("option");
-          const value = v("selected");
-          if ((name || values.length) && (!name || !value))
-            throw Error("Enter a name and select an initial variant.");
-          return save(
-            run(api.admin.createProduct, {
-              ...(name
-                ? {
-                    options: [{ name, values }],
-                    selectedOptions: [{ name, value }],
-                  }
-                : {}),
-              title: v("title"),
-              sku: v("sku"),
-              description: v("description"),
-              priceMinor: minor(v("price")),
-              ...(v("image") ? { imageUrl: v("image") } : {}),
-              ...(locations.length
-                ? {
-                    locationId: locations.find((l) => l._id === v("location"))!
-                      ._id,
-                    onHand: BigInt(v("qty")),
-                  }
-                : {}),
-            }),
-          );
-        }}
-      >
-        <label>
-          Product title
-          <input required name="title" />
-        </label>
-        <label>
-          Description
-          <textarea name="description" />
-        </label>
-        <label>
-          Image URL
-          <input type="url" name="image" placeholder="https://…" />
-        </label>
-        <div className="pair">
-          <label>
-            SKU
-            <input required name="sku" />
-          </label>
-          <label>
-            Price
-            <input required name="price" inputMode="decimal" />
-          </label>
-        </div>
-        {locations.length > 0 && (
-          <div className="pair">
-            <label>
-              Location
-              <select name="location">
-                {locations.map((l) => (
-                  <option key={l._id} value={l._id}>
-                    {l.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              On hand
-              <input
-                name="qty"
-                type="number"
-                min="0"
-                defaultValue="0"
-                required
-              />
-            </label>
-          </div>
-        )}
-        <details>
-          <summary>Product options</summary>
-          <label>
-            Option name
-            <input name="option" placeholder="Finish" />
-          </label>
-          <label>
-            Option values
-            <input
-              name="values"
-              placeholder="Oak, Walnut"
-              onChange={(e) =>
-                setValues([
-                  ...new Set(
-                    e.target.value
-                      .split(",")
-                      .map((v) => v.trim())
-                      .filter(Boolean),
-                  ),
-                ])
-              }
-            />
-          </label>
-          <label>
-            Initial variant
-            <select name="selected" aria-label="Initial variant">
-              <option value="">Choose a value</option>
-              {values.map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </select>
-          </label>
-        </details>
-        <small>New products are published to the online store.</small>
-      </Action>
-    );
   if (panel.view === "location")
     return (
       <Action
@@ -322,14 +370,14 @@ export function CatalogForm({
           )
         }
       >
-        <label>
-          Location name
-          <input required name="name" />
-        </label>
-        <label>
-          Code
-          <input required name="code" />
-        </label>
+        <Field>
+          <FieldLabel htmlFor="location-name">{t("Location name")}</FieldLabel>
+          <Input id="location-name" required name="name" />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="location-code">{t("Code")}</FieldLabel>
+          <Input id="location-code" required name="code" />
+        </Field>
       </Action>
     );
   if (panel.view === "stock") {
@@ -357,169 +405,22 @@ export function CatalogForm({
         <h3>
           {v.sku} · {l.name}
         </h3>
-        <small>Committed: {stock?.committed ?? 0n}</small>
-        <label>
-          On hand
-          <input
+        <small>
+          {t("Committed: {count}", { count: String(stock?.committed ?? 0n) })}
+        </small>
+        <Field>
+          <FieldLabel htmlFor="inventory-on-hand">{t("On hand")}</FieldLabel>
+          <Input
+            id="inventory-on-hand"
             type="number"
             name="qty"
             required
             min={String(stock?.committed ?? 0n)}
             defaultValue={String(stock?.onHand ?? 0n)}
           />
-        </label>
+        </Field>
       </Action>
     );
   }
-  if (panel.view === "item") {
-    const p = data.products.find((p) => p._id === panel.id)!;
-    return (
-      <>
-        <h3>
-          <Photo product={p} />
-          {p.title} <Badge text={p.status} />
-        </h3>
-        <p>{p.description}</p>
-        {data.productVariants
-          .filter((v) => v.productId === p._id)
-          .map((v) => (
-            <p key={v._id}>
-              {v.sku} ·{" "}
-              {v.selectedOptions.map((x) => x.name + ": " + x.value).join(", ")}{" "}
-              {data.role === "manager" && money(v.priceMinor)}
-            </p>
-          ))}
-        {data.role === "manager" && p.options.length > 0 && (
-          <Action
-            label="Add variant"
-            submit={(v) =>
-              run(api.admin.addVariant, {
-                productId: p._id,
-                sku: v("sku"),
-                priceMinor: minor(v("price")),
-                selectedOptions: p.options.map((o, i) => ({
-                  name: o.name,
-                  value: v("value" + i),
-                })),
-              })
-            }
-          >
-            {p.options.map((o, i) => (
-              <label key={o.name}>
-                {o.name}
-                <select aria-label={o.name} name={"value" + i}>
-                  {o.values.map((x) => (
-                    <option key={x}>{x}</option>
-                  ))}
-                </select>
-              </label>
-            ))}
-            <div className="pair">
-              <label>
-                Variant SKU
-                <input required name="sku" />
-              </label>
-              <label>
-                Variant price
-                <input required name="price" inputMode="decimal" />
-              </label>
-            </div>
-          </Action>
-        )}
-        {data.role === "manager" && (
-          <Action
-            label="Save status"
-            submit={(v) =>
-              save(
-                run(api.admin.setProductStatus, {
-                  productId: p._id,
-                  status:
-                    v("status") === "draft"
-                      ? "draft"
-                      : v("status") === "archived"
-                        ? "archived"
-                        : "active",
-                }),
-              )
-            }
-          >
-            <label>
-              Status
-              <select name="status" defaultValue={p.status}>
-                <option value="active">Active</option>
-                <option value="draft">Draft</option>
-                <option value="archived">Archived</option>
-              </select>
-            </label>
-          </Action>
-        )}
-      </>
-    );
-  }
-  if (panel.view === "collection")
-    return (
-      <Action
-        label="Create collection"
-        submit={(v) =>
-          save(
-            run(api.admin.createCollection, {
-              title: v("title"),
-              productIds: data.products
-                .filter((p) => v(p._id))
-                .map((p) => p._id),
-            }),
-          )
-        }
-      >
-        <label>
-          Title
-          <input name="title" required />
-        </label>
-        {data.products.map((p) => (
-          <label className="check" key={p._id}>
-            <input type="checkbox" name={p._id} />
-            {p.title}
-          </label>
-        ))}
-      </Action>
-    );
-  return (
-    <Action
-      label="Create discount"
-      submit={(v) =>
-        save(
-          run(api.admin.createDiscount, {
-            code: v("code"),
-            rule:
-              kind === "percentage"
-                ? { kind: "percentage", basisPoints: minor(v("amount")) }
-                : { kind: "fixed", amountMinor: minor(v("amount")) },
-          }),
-        )
-      }
-    >
-      <label>
-        Discount code
-        <input name="code" required />
-      </label>
-      <label>
-        Type
-        <select value={kind} onChange={(e) => setKind(e.target.value)}>
-          <option value="percentage">Percentage</option>
-          <option value="fixed">Fixed amount</option>
-        </select>
-      </label>
-      <label>
-        {kind === "percentage" ? "Percentage (%)" : "Amount"}
-        <input
-          required
-          name="amount"
-          type="number"
-          min="0.01"
-          max={kind === "percentage" ? 100 : undefined}
-          step="0.01"
-        />
-      </label>
-    </Action>
-  );
+  return null;
 }

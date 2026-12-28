@@ -35,13 +35,24 @@ export function Counts() {
   const apply = useMutation(api.counts.apply);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [selected, select] = useState<string>();
-  function draftKey(r: Row) {
-    const empty = stockKey({ ...r, trackingCode: undefined });
-    return r.trackingCode && drafts[empty]?.code.trim() === r.trackingCode
-      ? empty
-      : stockKey(r);
-  }
-  const row = state.data?.rows.find((r) => draftKey(r) === selected);
+  const editable = can("counts.apply");
+  const first = new Map<string, Row>();
+  const existing = new Set(state.data?.rows.map(stockKey));
+  const rows = state.data?.rows.flatMap((r) => {
+    if (!editable || !r.trackingCode) return [r];
+    const blank = {
+      ...r,
+      trackingCode: undefined,
+      trackingId: undefined,
+      base: "0",
+      balanceVersion: 0,
+    };
+    const key = stockKey(blank);
+    if (first.has(key)) return [r];
+    first.set(key, r);
+    return drafts[key] ? [r, blank] : [r];
+  });
+  const row = rows?.find((r) => stockKey(r) === selected);
   const draft = selected ? drafts[selected] : undefined;
   function clear(key: string) {
     setDrafts((prev) => {
@@ -69,7 +80,7 @@ export function Counts() {
         }),
       () => {
         select(undefined);
-        clear(draftKey(r));
+        clear(stockKey(r));
         request.setMessage(
           productName(r) +
             " · 已应用盘点，当前在手 " +
@@ -82,7 +93,7 @@ export function Counts() {
     );
   }
   function cells(r: Row) {
-    const key = draftKey(r);
+    const key = stockKey(r);
     const current = drafts[key];
     const d = current ?? {
       code: r.trackingCode ?? "",
@@ -95,7 +106,11 @@ export function Counts() {
       request.clear();
       setDrafts({ ...drafts, [key]: { ...d, ...change } });
     };
-    const editable = can("counts.apply");
+    const blankKey = stockKey({ ...r, trackingCode: undefined });
+    const needsCode = !r.trackingCode && r.tracking !== "none";
+    const duplicate =
+      needsCode &&
+      existing.has(stockKey({ ...r, trackingCode: d.code.trim() }));
     const diff = d.actual === "" ? null : sub(d.actual, d.base);
     const error =
       d.actual === ""
@@ -110,16 +125,45 @@ export function Counts() {
     return [
       <Product sku={r} />,
       r.warehouse,
-      editable && !r.trackingCode && r.tracking !== "none" ? (
-        <Input
-          aria-label={"盘点" + tracks[r.tracking]}
-          className="w-32"
-          placeholder={"填写" + tracks[r.tracking]}
-          value={d.code}
-          onChange={(e) => patch({ code: e.target.value })}
-        />
+      editable && needsCode ? (
+        <div>
+          <Input
+            aria-label={"盘点" + tracks[r.tracking]}
+            className="w-32"
+            placeholder={"填写" + tracks[r.tracking]}
+            value={d.code}
+            onChange={(e) => patch({ code: e.target.value })}
+          />
+          {duplicate && (
+            <small role="alert" className="text-red-700 block">
+              该追踪号已存在，请在原行盘点
+            </small>
+          )}
+        </div>
       ) : (
-        r.trackingCode || "—"
+        <div>
+          {r.trackingCode || "—"}
+          {first.get(blankKey) === r && !drafts[blankKey] && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                request.clear();
+                setDrafts({
+                  ...drafts,
+                  [blankKey]: {
+                    code: "",
+                    actual: "",
+                    base: "0",
+                    balanceVersion: 0,
+                  },
+                });
+              }}
+            >
+              补录{tracks[r.tracking]}
+            </Button>
+          )}
+        </div>
       ),
       <div>
         {showNum(r.base)} {r.unit}
@@ -162,7 +206,12 @@ export function Counts() {
             <Button
               size="sm"
               variant="outline"
-              disabled={diff === null || !!error || request.busy}
+              disabled={
+                diff === null ||
+                !!error ||
+                request.busy ||
+                (needsCode && (!d.code.trim() || duplicate))
+              }
               onClick={() => {
                 request.clear();
                 select(key);
@@ -183,7 +232,11 @@ export function Counts() {
   return (
     <>
       <Records
-        state={state}
+        state={
+          state.data && rows
+            ? { ...state, data: { ...state.data, rows } }
+            : state
+        }
         heads={[
           "商品",
           "仓库",

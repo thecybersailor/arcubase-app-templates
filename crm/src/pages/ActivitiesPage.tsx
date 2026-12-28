@@ -25,7 +25,7 @@ export function ActivitiesPage({
   const [feedback, setFeedback] = useState("");
 
   const canRead = Boolean(session.permissions["crm.activity.read"]?.allowed);
-  const activities = useQuery(api.activities.list, canRead ? { onlyPending } : "skip");
+  const activities = useQuery(api.activities.list, canRead ? { onlyPending, assigneeMemberId: session.member._id } : "skip");
   const complete = useMutation(api.activities.complete);
 
   if (!canRead) return <DeniedState />;

@@ -99,6 +99,27 @@ export async function postStock(
     check(order, "请先选择工单");
     await checkIssue(ctx, order, itemId, qty, bizType);
   }
+  const salesLine =
+    bizType === "salesOut"
+      ? await ctx.db.get(
+          "salesOrderLines",
+          await id(ctx, "salesOrderLines", p.salesOrderLineId),
+        )
+      : undefined;
+  const sale =
+    salesLine && (await ctx.db.get("salesOrders", salesLine.salesOrderId));
+  if (bizType === "salesOut") {
+    check(salesLine && sale, "请选择销售订单明细");
+    check(
+      sale.status === "confirmed" || sale.status === "inProduction",
+      "销售订单不可出库",
+    );
+    check(salesLine.itemId === itemId, "出库物料与销售明细不一致");
+    check(
+      cmp(qty, sub(salesLine.qty, salesLine.deliveredQty)) <= 0,
+      "出库数量超过待交付数量",
+    );
+  }
   const prev = await ctx.db
     .query("stockBalances")
     .withIndex("by_item_wh", (q) =>
@@ -125,6 +146,7 @@ export async function postStock(
   });
   const docLineId = await ctx.db.insert("stockDocLines", {
     docId,
+    salesOrderLineId: salesLine?._id,
     position: 1,
     itemId,
     qty,
@@ -152,6 +174,21 @@ export async function postStock(
       reserved: "0",
       version: 1,
     });
+  if (salesLine && sale) {
+    const deliveredQty = add(salesLine.deliveredQty, qty);
+    await ctx.db.patch("salesOrderLines", salesLine._id, { deliveredQty });
+    if (cmp(deliveredQty, salesLine.qty) === 0) {
+      const lines = await ctx.db
+        .query("salesOrderLines")
+        .withIndex("by_order_pos", (q) => q.eq("salesOrderId", sale._id))
+        .collect();
+      if (lines.every((line) => cmp(line.deliveredQty, line.qty) === 0))
+        await ctx.db.patch("salesOrders", sale._id, {
+          status: "done",
+          version: sale.version + 1,
+        });
+    }
+  }
   if (kind === "out" && cmp(balanceAfter, item.safetyStock) < 0)
     await notify(
       ctx,

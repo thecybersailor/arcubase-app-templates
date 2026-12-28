@@ -301,10 +301,12 @@ function Detail(p: Props & { o: Order; mobile: boolean }) {
                 <ArrowLeft />
                 返回工单
               </Button>
-              <Button variant="outline" onClick={() => go("/print/" + o._id)}>
-                <Printer />
-                打印流转卡
-              </Button>
+              {!!d.printTemplates.length && (
+                <Button variant="outline" onClick={() => go("/print/" + o._id)}>
+                  <Printer />
+                  打印流转卡
+                </Button>
+              )}
             </>
           }
         />
@@ -614,13 +616,15 @@ export default function Orders(p: Props) {
     <>
       {!!selected.length && (
         <>
-          <Button
-            variant="outline"
-            onClick={() => go("/print/" + selected.join(","))}
-          >
-            <Printer />
-            批量打印 ({selected.length})
-          </Button>
+          {!!d.printTemplates.length && (
+            <Button
+              variant="outline"
+              onClick={() => go("/print/" + selected.join(","))}
+            >
+              <Printer />
+              批量打印 ({selected.length})
+            </Button>
+          )}
           {planner && (
             <SelectField
               aria-label="批量操作"
@@ -722,7 +726,7 @@ export default function Orders(p: Props) {
           title="工单"
           rows={rows}
           chosen={selected}
-          select={select}
+          select={planner || d.printTemplates.length ? select : undefined}
           actions={
             <>
               {filters}
@@ -779,13 +783,15 @@ export default function Orders(p: Props) {
                   >
                     查看
                   </Button>
-                  <Button
-                    variant="outline"
-                    className="link"
-                    onClick={() => go("/print/" + o._id)}
-                  >
-                    打印
-                  </Button>
+                  {!!d.printTemplates.length && (
+                    <Button
+                      variant="outline"
+                      className="link"
+                      onClick={() => go("/print/" + o._id)}
+                    >
+                      打印
+                    </Button>
+                  )}
                 </div>
               ),
             ],

@@ -542,9 +542,9 @@ function Mrp({ data: d, run, go }: Props) {
           </div>
           <div className="mrp-rules">
             <strong>需求计算规则</strong>
-            　按优先级和交期分配库存，逐级展开自制件物料清单，缺料后生成计划，手动审批下发。
+            　按优先级和交期分配库存，逐级展开自制件物料清单，缺料后生成计划，手动确认下发。
             <br />
-            预计可用库存 ＝ 现存量 − 预留量 ＋ 待下发计划
+            预计可用库存 ＝ 期初可用量 ＋ 待下发计划
             {rules.inTransit !== false && " ＋ 采购在途"}
             {rules.inProcess !== false && " ＋ 生产在制"} − 其他销售待发 −
             计划及生产待领{rules.safety !== false && " − 安全库存"}
@@ -704,7 +704,7 @@ function Plans({ data: d, run, go }: Props) {
             className="primary"
             onClick={() => set(chosen)}
           >
-            批量审批并下发（{chosen.length}）
+            批量确认并下发（{chosen.length}）
           </Button>
         )
       }
@@ -785,7 +785,7 @@ function Plans({ data: d, run, go }: Props) {
                   className="link"
                   onClick={() => set([r])}
                 >
-                  审批并下发
+                  确认并下发
                 </Button>
               ) : r.releasedDocId ? (
                 <Button
@@ -814,7 +814,7 @@ function Plans({ data: d, run, go }: Props) {
         ]}
       />
       {current && (
-        <Modal title="审批并下发" close={() => set([])}>
+        <Modal title="确认并下发" close={() => set([])}>
           <form
             className="stack"
             onSubmit={(e) => {
@@ -841,7 +841,7 @@ function Plans({ data: d, run, go }: Props) {
               </div>
             ))}
             <p>
-              下发后将生成
+              确认即完成计划审批并生成
               {current.kind === "production"
                 ? "待下发的生产工单"
                 : current.kind === "purchase"

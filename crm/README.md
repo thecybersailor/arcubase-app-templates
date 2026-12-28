@@ -15,6 +15,13 @@ To limit nested calls, [initialization](arcubase/lib/helpers.ts) sends each role
 
 To avoid one component call per row, [lead](arcubase/leads.ts), [customer](arcubase/customers.ts) and [pool](arcubase/pool.ts) lists request tags with `getMany` after checking access and applying the other filters. The [member picker](arcubase/settings.ts) loads members, departments and assignments in batches. It uses the primary department if present, then the first assignment by sort order and department ID.
 
+## CRM workspace behavior
+
+- [Customer lists and details](arcubase/customers.ts) count and show linked sales records within the same read scope as [lead details](arcubase/leads.ts). Unassigned records also require pool access. A primary contact requires a nonblank name.
+- [Creation and conversion](src/components/Modals.tsx) start new sales records with blank amount and source fields. A blank amount counts as zero. Conversion with `customerMode: "none"` keeps any existing customer link.
+- [Direct transfers](arcubase/transfers.ts) and [approved transfers](arcubase/lib/transferWorkflow.ts) can include the original owner's open leads and opportunities linked to the customer. Records awaiting their own transfer approval are excluded.
+- [My tasks](src/pages/ActivitiesPage.tsx) selects the signed-in assignee. [Pool assignment](src/pages/PoolPage.tsx) lists active members within the caller's assignment scope. [Settings](src/pages/SettingsPage.tsx) displays sales stages and default probabilities as read-only.
+
 ## Directory Layout
 
 The template separates application code from the test harness.
@@ -65,3 +72,9 @@ npm run typecheck
 npm test
 npm run build
 ```
+
+## Connect an MCP client
+
+The [application HTTP router](arcubase/http.ts) mounts the business MCP endpoint. Set the backend variable `MCP_APP_ORIGIN` to the trusted frontend origin (scheme, host and non-default port, without a path or trailing slash). Use HTTPS for both origins outside loopback. Serve [the connection page](src/components/McpConnect.tsx) at `/mcp-connect` and preserve its query string when serving the frontend entry point.
+
+Open **MCP与智能体** for [JSON and TOML configuration examples](src/components/McpConnect.tsx). Merge the matching entry into your client configuration, preserving existing servers. Only approve connections you initiated with a trusted client. Access follows the current member’s business permissions and expires with the login credential. Use **MCP与智能体 → 管理我的授权 → 撤销授权** to revoke access.

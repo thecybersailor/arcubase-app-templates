@@ -65,7 +65,7 @@ export function ApprovalsPage({
                   <p className="text-stone-600">
                     发起人：{item.data.requesterName} · 转移方向：{item.data.fromMemberName} →{" "}
                     <span className="font-medium text-ring">{item.data.toMemberName}</span>
-                    {item.data.cascadeOpenLeads ? "（含连带进行中商机）" : ""}
+                    {item.data.cascadeOpenLeads ? "（连带转移原负责人名下未关闭的线索和商机，跳过转移审批中的记录）" : ""}
                   </p>
                   <p className="text-stone-500">原因：{item.data.reason}</p>
                 </div>

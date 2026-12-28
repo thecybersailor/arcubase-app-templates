@@ -37,7 +37,7 @@ export function CustomersPage({
     <>
       <PageHeader
         title="客户"
-        description="管理客户档案、联系人、标签及关联商机"
+        description="管理客户档案、联系人、标签及关联线索和商机"
         actions={
           canCreate && (
             <Button size="sm" onClick={onOpenCreate}>
@@ -62,7 +62,7 @@ export function CustomersPage({
                 <TableHead>行业</TableHead>
                 <TableHead>主联系人</TableHead>
                 <TableHead>标签</TableHead>
-                <TableHead className="text-right">进行中商机</TableHead>
+                <TableHead className="text-right">可见的未关闭线索与商机</TableHead>
                 <TableHead>负责人</TableHead>
               </TableRow>
             </TableHeader>

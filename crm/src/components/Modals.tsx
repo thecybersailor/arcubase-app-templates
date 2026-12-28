@@ -27,8 +27,8 @@ export function CreateLeadModal({
   const [contactName, setContactName] = useState("");
   const [contactPhone, setContactPhone] = useState("");
   const [customerId, setCustomerId] = useState("");
-  const [expectedAmount, setExpectedAmount] = useState("100000");
-  const [source, setSource] = useState("官网留资");
+  const [expectedAmount, setExpectedAmount] = useState("");
+  const [source, setSource] = useState("");
   const [tagsRaw, setTagsRaw] = useState("");
   const [toPool, setToPool] = useState(false);
 
@@ -46,7 +46,7 @@ export function CreateLeadModal({
               companyName: companyName || undefined,
               contactName: contactName || undefined,
               contactPhone: contactPhone || undefined,
-              expectedAmount: Number(expectedAmount) || 0,
+              expectedAmount: Number(expectedAmount),
               source: source || undefined,
               ownerMemberId: toPool ? null : undefined,
               tags: tagsRaw
@@ -80,7 +80,7 @@ export function CreateLeadModal({
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-medium text-stone-700">预计金额（元）</label>
+            <label className="block text-xs font-medium text-stone-700">预计金额（元，留空按 0 计）</label>
             <Input
               type="number"
               min={0}
@@ -203,7 +203,7 @@ export function ConvertLeadModal({
             [
               ["create", "自动新建客户并关联"],
               ["link", "关联已有客户"],
-              ["none", "暂不关联客户"],
+              ["none", "保持现有客户关联，未关联则留空"],
             ] as const
           ).map(([val, label]) => (
             <label key={val} className="flex items-center gap-2">
@@ -419,7 +419,7 @@ export function TransferModal({
                 checked={cascade}
                 onCheckedChange={(checked) => setCascade(checked === true)}
               />
-              连带转移该客户下当前负责人名下所有进行中商机
+              同时转移原负责人名下与该客户关联的未转化线索和进行中商机，跳过已关闭或正在转移审批的记录
             </label>
           )}
           <div className="flex justify-end gap-2 pt-2">
@@ -458,6 +458,10 @@ export function CreateCustomerModal({
         onSubmit={async (e) => {
           e.preventDefault();
           try {
+            if (contactPhone.trim() && !contactName.trim()) {
+              onNotify("error", "填写主联系人电话时，请同时填写主联系人姓名");
+              return;
+            }
             await createCustomer({
               name,
               industry: industry || undefined,
@@ -503,8 +507,9 @@ export function CreateCustomerModal({
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-medium text-stone-700">主联系人姓名</label>
+            <label className="block text-xs font-medium text-stone-700">主联系人姓名{contactPhone.trim() && " *"}</label>
             <Input
+              required={Boolean(contactPhone.trim())}
               className="mt-1"
               value={contactName}
               onChange={(e) => setContactName(e.target.value)}

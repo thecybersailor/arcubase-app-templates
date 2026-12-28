@@ -27,6 +27,31 @@ Leave all three connection settings in [.env.example](.env.example) empty to sta
 
 Navigation follows the [Shopify admin sections](https://help.shopify.com/en/manual/shopify-admin/shopify-admin-overview). The [order chart](src/components/ecommerce-chart1.tsx) adapts Shadcn UI Kit's `ecommerce-chart1` to actual order data. [components.json](components.json) references `REGISTRY_TOKEN` for adding registry items. Supply it only in the shell used to fetch components. Existing components build without a registry token.
 
+## Merchant pages
+
+The [language switch](src/i18n.tsx) is available on the sign-in screen and near the bottom of the sidebar. On phones, open the menu first. The interface starts in Simplified Chinese for Chinese browser locales and English otherwise. A manual choice is saved for this browser origin when local storage is available. Switching languages preserves the page, filters and product drafts. Dates and monetary amounts follow the interface language. The shop currency, product and customer data, time zone and decimal input format stay the same. Unknown external errors retain their original message. See the [language checks](test/e2e/locales.mjs).
+
+Use the [workspace sidebar](src/Workspace.tsx) or press **Ctrl+K** or **Cmd+K** to search. The [navigation helpers](src/navigation.ts) keep record IDs, list search, filters and sort order in the URL fragment. Copy a record link or open it in a new tab. **Back** returns to the originating page, or to the parent list for a direct visit. A link still requires an authorized staff session.
+
+| Page | How to use it |
+| --- | --- |
+| [Products](src/Catalog.tsx) | Each row represents one product. Search for a SKU to open the matching variant. Use the status views, sortable columns and checkboxes to narrow either product or order results. |
+| [Product editor](src/ProductEditor.tsx) | Open `#Products/new` to create a product or `#Products/<productId>?variant=<variantId>` to select a variant. The variant parameter is optional. Managers can edit title, description, primary image URL, status and variant prices. Save or discard these edits together. Adding a variant and adjusting stock have separate actions. |
+| [Orders](src/Orders.tsx) | Open `#Orders/<orderId>` for the order lines, fulfillment, shipping address and timeline. Managers can also review payment and refund details. Follow a product link to its current variant. Existing orders retain their checkout amounts. |
+| [Collections and discounts](src/CatalogPages.tsx) | Open a record to inspect its products or related orders. Creation has its own page. Existing records are read-only. |
+
+The [product mutation](arcubase/admin.ts) accepts only manager edits. The editor submits changed fields and changed variant prices. Two edits to the same field can still overwrite one another. The [navigation tests](test/e2e/navigation.mjs) cover direct links, refresh, history, search and responsive inventory rows.
+
+### Merchant controls
+
+The workspace uses the local [shadcn/ui components](src/components/ui) with the [New York configuration](components.json). [Shared merchant controls](src/ui.tsx) compose them into searchable tables, status views, collapsible forms and dialogs. [Theme tokens](src/index.css) set focus contrast, typography and spacing. Keep record navigation as real links to preserve copying and opening in another tab.
+
+- Pair a [field label](https://shadcnuikit.com/components/field/1) with a unique control ID. Use [NativeSelect](https://shadcnuikit.com/components/native-select/1) for simple options. Translate the visible labels and keep form values unchanged.
+- [Checkboxes](https://shadcnuikit.com/components/checkbox/1) use checked state, including partial selection for the table header. The [table](https://shadcnuikit.com/components/table/1) preserves row keys and translated column labels for narrow screens.
+- [Dialogs](https://shadcnuikit.com/components/dialog/1) keep focus inside the open task. Use Close or Escape to dismiss one. The [unsaved changes prompt](src/navigation.ts) lets staff keep editing or discard edits before leaving the page. Refreshing or closing the browser uses its own confirmation when available.
+
+The [merchant workflow tests](test/e2e/admin.mjs) exercise form submission, keyboard navigation, dialog focus, selection and draft recovery. The [shadcn/ui license](LICENSE.shadcn-ui) accompanies the local sources.
+
 ## Connect an Arcubase application
 
 Start `npm run dev:backend` and keep the local instance running. In a second terminal, use the issuer and client ID shown by the application's Auth settings. For Arcubase Local, the issuer is the backend URL followed by `/local-auth` and the client ID is `local`.

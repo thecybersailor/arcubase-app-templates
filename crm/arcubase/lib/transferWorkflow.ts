@@ -116,7 +116,7 @@ export const crmTransferHandlers = registerHandlers<MutationCtx, TransferWorkflo
           targetType: "customer",
           targetId: customerId,
           kind: "system",
-          body: `转移审批通过：客户负责人由 ${data.fromMemberName} 变更为 ${toMember.name}${cascaded > 0 ? `（连带转移 ${cascaded} 条进行中商机）` : ""}（原因：${data.reason}）`,
+          body: `转移审批通过：客户负责人由 ${data.fromMemberName} 变更为 ${toMember.name}${cascaded > 0 ? `（连带转移 ${cascaded} 条未关闭的线索或商机）` : ""}（原因：${data.reason}）`,
           author,
         });
       }

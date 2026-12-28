@@ -485,11 +485,6 @@ export function Records<T>({
                       : "有新记录后将显示在这里。"}
                   </EmptyDescription>
                 </EmptyHeader>
-                {filtered && (
-                  <Button variant="outline" onClick={clear}>
-                    清空筛选
-                  </Button>
-                )}
               </Empty>
             )}
             <div className="foot">共 {data.total} 条记录</div>

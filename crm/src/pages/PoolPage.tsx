@@ -33,7 +33,7 @@ export function PoolPage({
   const canAssign = Boolean(session.permissions["crm.lead.assign"]?.allowed);
 
   const items = useQuery(api.pool.list, canRead ? { q: q.trim() || undefined } : "skip");
-  const members = useQuery(api.settings.listOrgPicker, canAssign && assignLeadId ? {} : "skip");
+  const members = useQuery(api.settings.listOrgPicker, canAssign && assignLeadId ? { forPoolAssignment: true } : "skip");
   const claim = useMutation(api.pool.claim);
   const assign = useMutation(api.pool.assign);
 

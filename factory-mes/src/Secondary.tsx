@@ -497,8 +497,22 @@ function Outsource({ data: d, run }: Props) {
 function InventoryPost({ data: d, go, run }: Props) {
   const [biz, set] = useState("pickOut"),
     [order, choose] = useState(""),
-    [item, select] = useState(""),
+    [manualItem, select] = useState(""),
+    [salesLineId, selectSalesLine] = useState(""),
     [warehouse, assign] = useState("");
+  const sales = biz === "salesOut";
+  const outstanding = sales
+    ? d.salesOrderLines.filter((line) => {
+        const sale = byId(d.salesOrders, line.salesOrderId);
+        return (
+          (sale?.status === "confirmed" || sale?.status === "inProduction") &&
+          cmp(line.qty, line.deliveredQty) > 0 &&
+          byId(d.items, line.itemId)?.active
+        );
+      })
+    : [];
+  const salesLine = byId(outstanding, salesLineId);
+  const item = sales ? (salesLine?.itemId ?? "") : manualItem;
   const material = ["pickOut", "returnIn", "supplementOut"].includes(biz);
   const work = byId(d.workOrders, order);
   const { lines, baseQty } = snapshot(work);
@@ -552,6 +566,7 @@ function InventoryPost({ data: d, go, run }: Props) {
             warehouseId: wh,
             bizType: biz,
             workOrderId: material ? order : undefined,
+            salesOrderLineId: salesLine?._id,
             qty: new FormData(e.currentTarget).get("qty"),
           })
             .then(() => go("/inventory/ledger"))
@@ -576,6 +591,7 @@ function InventoryPost({ data: d, go, run }: Props) {
               key={k}
               onClick={() => {
                 set(k);
+                selectSalesLine("");
                 select("");
                 assign("");
               }}
@@ -612,25 +628,56 @@ function InventoryPost({ data: d, go, run }: Props) {
             该工单没有手动领料项，自动扣料将在报工时完成。
           </p>
         )}
-        <div className="fields">
+        {sales && (
           <Label>
-            产品 / 物料
+            销售订单明细
             <SelectField
-              value={item}
               required
+              value={salesLine?._id ?? ""}
               onValueChange={(next) => {
-                select(next);
+                selectSalesLine(next);
                 assign("");
               }}
             >
-              <Choice value="">选择物料</Choice>
-              {items.map((i) => (
-                <Choice key={i._id} value={i._id}>
-                  {itemName(d, i._id)}
+              <Choice value="">
+                {outstanding.length ? "选择待交付明细" : "暂无待交付明细"}
+              </Choice>
+              {outstanding.map((line) => (
+                <Choice key={line._id} value={line._id}>
+                  {byId(d.salesOrders, line.salesOrderId)?.no} · 第{" "}
+                  {line.position} 行 · {itemName(d, line.itemId)} · 待交付{" "}
+                  {sub(line.qty, line.deliveredQty)}
                 </Choice>
               ))}
             </SelectField>
           </Label>
+        )}
+        <div className="fields">
+          {sales ? (
+            <Label>
+              产品 / 物料
+              <Input readOnly value={current ? itemName(d, item) : ""} />
+            </Label>
+          ) : (
+            <Label>
+              产品 / 物料
+              <SelectField
+                value={item}
+                required
+                onValueChange={(next) => {
+                  select(next);
+                  assign("");
+                }}
+              >
+                <Choice value="">选择物料</Choice>
+                {items.map((i) => (
+                  <Choice key={i._id} value={i._id}>
+                    {itemName(d, i._id)}
+                  </Choice>
+                ))}
+              </SelectField>
+            </Label>
+          )}
           <Label>
             仓库
             <SelectField
@@ -662,7 +709,7 @@ function InventoryPost({ data: d, go, run }: Props) {
         <Label>
           本次{labels[biz]}数量
           <Input
-            key={biz + item + order}
+            key={biz + item + order + salesLineId}
             required
             inputMode="decimal"
             name="qty"
@@ -676,7 +723,12 @@ function InventoryPost({ data: d, go, run }: Props) {
           />
         </Label>
         <div className="toolbar">
-          <Button variant="default" type="submit" className="primary">
+          <Button
+            variant="default"
+            type="submit"
+            className="primary"
+            disabled={sales && !salesLine}
+          >
             确认过账
           </Button>
           <Button

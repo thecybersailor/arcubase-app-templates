@@ -339,7 +339,7 @@ export const convert = mutation({
     const firstStage = await getFirstOpenStage(ctx);
     const now = Date.now();
     let linkedCustomerId = lead.customerId;
-    let customerNote = "暂未关联客户";
+    let customerNote = linkedCustomerId ? "保留原客户关联" : "暂未关联客户";
 
     if (args.customerMode === "create") {
       await requirePermission(ctx, actor, "crm.customer.create");

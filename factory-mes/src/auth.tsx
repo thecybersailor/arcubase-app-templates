@@ -47,7 +47,14 @@ export function AuthGate({
       </main>
     );
   if (isAuthenticated && session)
-    return <Workspace key={session.me.id} data={session} logout={signOut} />;
+    return (
+      <Workspace
+        authClient={authClient}
+        key={session.me.id}
+        data={session}
+        logout={signOut}
+      />
+    );
   return (
     <main className="grid min-h-screen place-items-center bg-muted/40 p-5">
       <section className="w-full max-w-sm rounded-xl border bg-background p-7 shadow-sm">
@@ -78,7 +85,15 @@ export function AuthGate({
     </main>
   );
 }
-function Workspace({ data, logout }: { data: Snapshot; logout: () => void }) {
+function Workspace({
+  authClient,
+  data,
+  logout,
+}: {
+  authClient: MesClients["authClient"];
+  data: Snapshot;
+  logout: () => void;
+}) {
   const [path, setPath] = useState(() =>
     location.pathname === "/"
       ? window.innerWidth < 760
@@ -134,7 +149,7 @@ function Workspace({ data, logout }: { data: Snapshot; logout: () => void }) {
   return (
     <>
       <ConfirmationProvider>
-        <App {...{ data, path, go, run, logout }} />
+        <App {...{ authClient, data, path, go, run, logout }} />
       </ConfirmationProvider>
       {error && (
         <Button

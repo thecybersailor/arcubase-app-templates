@@ -1,4 +1,5 @@
 import { Button } from "./components/ui/button";
+import { McpConnect } from "./components/McpConnect";
 import { AppShell } from "./components/workspace-layout";
 import {
   Factory,
@@ -11,14 +12,13 @@ import {
   Database,
   ChartPie,
   MonitorCog,
-  Settings,
+  Printer,
   Bell,
   LogOut,
   ScanLine,
   Smartphone,
   UserRound,
   ClipboardCheck,
-  Printer,
   ArrowLeft,
   type LucideIcon,
 } from "lucide-react";
@@ -107,7 +107,7 @@ const sections: [string, NavGroup[]][] = [
           ["/reports/defects/detail", "不良品项明细"],
           ["/reports/production", "生产报表"],
           ["/reports/wip", "在制品报表"],
-          ["/reports/attendance", "打卡统计"],
+          ["/reports/attendance", "工序作业记录"],
         ],
       ],
       [
@@ -115,25 +115,16 @@ const sections: [string, NavGroup[]][] = [
         MonitorCog,
         [
           ["/board/workshop", "车间大屏"],
-          ["/board/machines", "机台使用率"],
+          ["/board/machines", "机台报工时长"],
         ],
       ],
-      [
-        "系统配置",
-        Settings,
-        [
-          ["/settings/print", "打印模板"],
-          ["/settings", "系统设置"],
-          ["/messages", "消息中心"],
-        ],
-      ],
+      ["打印模板", Printer, [["/settings/print", "打印模板"]]],
     ],
   ],
 ];
 const groups = sections.flatMap(([, section]) => section);
 function showLink({ data: d }: Props, url: string) {
   if (
-    url === "/messages" ||
     url === "/" ||
     url === "/production/work-orders" ||
     url === "/board/workshop"
@@ -206,18 +197,38 @@ function Route(p: AppProps & { title: string }) {
   if (path === "/") return <Overview {...p} />;
   return <Extras {...p} />;
 }
-export default function App(props: AppProps) {
-  const { path, data: d, logout } = props;
+export default function App(
+  props: AppProps & {
+    authClient: import("./lib/clients").MesClients["authClient"];
+  },
+) {
+  const { authClient, ...workspace } = props;
+  const { path, data: d, logout } = workspace;
+  const mcp = path === "/mcp-connect";
+  if (mcp && new URLSearchParams(location.search).has("request")) {
+    return <McpConnect authClient={authClient} member={d.me.name} />;
+  }
+
   const go = props.go;
   const active = (url: string) =>
     path === url || (url !== "/" && path.startsWith(url + "/"));
   const current = groups.find((g) => g[2].some(([url]) => active(url)));
   const [href, title] = current?.[2].find(([url]) => active(url)) ?? [
     path,
-    "打印流转卡",
+    mcp
+      ? "MCP与智能体"
+      : path === "/settings"
+        ? "设置"
+        : path === "/messages"
+          ? "消息中心"
+          : "打印流转卡",
   ];
-  const content = <Route {...props} title={title} key={path} />;
-  const unread = d.messages.filter((m) => !m.read).length;
+  const content = mcp ? (
+    <McpConnect authClient={authClient} member={d.me.name} />
+  ) : (
+    <Route {...workspace} title={title} key={path} />
+  );
+  const unread = d.unreadCount;
   const bell = (
     <Button
       variant="outline"
@@ -229,7 +240,7 @@ export default function App(props: AppProps) {
       {!!unread && <b className="unread">{unread}</b>}
     </Button>
   );
-  if (path === "/kiosk") return <Kiosk {...props} key={d.me.id} />;
+  if (path === "/kiosk") return <Kiosk {...workspace} key={d.me.id} />;
   if (path.startsWith("/m/")) {
     const order = path.startsWith("/m/work-orders/"),
       report = path.startsWith("/m/report/");
@@ -335,26 +346,20 @@ export default function App(props: AppProps) {
       user={d.me.name}
       role={d.settings[0]?.factoryName ?? "生产管理系统"}
       groups={navigation}
+      settingsHref={has(d) ? "/settings" : undefined}
       active={href}
       onNavigate={go}
       onLogout={logout}
-      section={current?.[0] ?? "生产管理"}
+      section={
+        current?.[0] ??
+        (mcp || path === "/settings" || path === "/messages"
+          ? "系统"
+          : "生产管理")
+      }
       title={title}
       mainClassName={special ? "mes mes-special" : "mes mes-admin"}
       headerActions={
         <div className="mes-shortcuts">
-          {has(d, "planner") && (
-            <Button variant="outline" onClick={() => go("/settings/print")}>
-              <Printer />
-              打印模板
-            </Button>
-          )}
-          {has(d, "operator", "supervisor") && (
-            <Button variant="outline" onClick={() => go("/kiosk")}>
-              <ScanLine />
-              工控工作站
-            </Button>
-          )}
           <Button variant="outline" onClick={() => go("/m/work-orders")}>
             <Smartphone />
             移动端

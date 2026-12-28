@@ -123,3 +123,29 @@ test("盘亏先保留早单，后单部分预占再转等待，作业版本同�
   );
   await f.stock(f.a, f.lamp, "2", "2", "-4");
 });
+
+test("Additional lots and serials start at zero and leave previous numbers intact", async () => {
+  const f = await fixture();
+  for (const skuId of [f.lamp, f.serial]) {
+    for (const trackingCode of ["A", "B"]) {
+      await f.ok("warehouse", "counts.apply", {
+        skuId,
+        warehouseId: f.a,
+        trackingCode,
+        actual: "1",
+        base: "0",
+        balanceVersion: 0,
+      });
+    }
+    const rows = await f.list("warehouse", "counts.list", { warehouseId: f.a });
+    assert.deepEqual(
+      rows
+        .filter((r) => r.skuId === skuId)
+        .map((r) => [r.trackingCode, r.base]),
+      [
+        ["A", "1"],
+        ["B", "1"],
+      ],
+    );
+  }
+});

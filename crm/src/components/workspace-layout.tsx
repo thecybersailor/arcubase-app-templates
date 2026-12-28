@@ -4,12 +4,15 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react";
-import { Dialog } from "radix-ui";
+import { Dialog, DropdownMenu } from "radix-ui";
 import {
   ChevronDown,
   ChevronRight,
+  ChevronsUpDown,
   LogOut,
+  Bot,
   PanelLeft,
+  Settings,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -25,6 +28,7 @@ type ShellProps = {
   user: string;
   role: string;
   groups: { label: string; items: MenuItem[] }[];
+  settingsHref?: string;
   active: string;
   section?: string;
   title?: string;
@@ -43,8 +47,11 @@ function AppSidebar({
   user,
   role,
   groups,
+  settingsHref,
   active,
   onNavigate,
+  onLogout,
+  logoutDisabled,
 }: ShellProps) {
   const current = groups
     .flatMap((g) => g.items)
@@ -60,7 +67,13 @@ function AppSidebar({
         href={href}
         aria-current={active === href ? "page" : undefined}
         onClick={(event) => {
-          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+          if (
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey ||
+            (href === "/mcp-connect" && active === href && location.search)
+          )
             return;
           event.preventDefault();
           onNavigate(href);
@@ -83,48 +96,74 @@ function AppSidebar({
         </div>
       </div>
       <nav aria-label="主导航">
-        {groups.map(
-          ({ label, items }) =>
-            items.length > 0 && (
-              <div key={label} className="ws-group">
-                <p>{label}</p>
-                {items.map((item) => {
-                  const Icon = item.icon;
-                  if (!item.children?.length) return link(item, <Icon />);
-                  const open = expanded === item.href;
-                  return (
-                    <div key={item.href}>
-                      <button
-                        type="button"
-                        aria-expanded={open}
-                        data-current={item.href === current}
-                        onClick={() =>
-                          setExpanded(open ? undefined : item.href)
-                        }
-                      >
-                        <Icon />
-                        <span>{item.label}</span>
-                        {open ? <ChevronDown /> : <ChevronRight />}
-                      </button>
-                      {open && (
-                        <div className="ws-sub">
-                          {item.children.map((child) => link(child))}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            ),
-        )}
-      </nav>
-      <div className="ws-user">
-        <span>{Array.from(user)[0]}</span>
-        <div>
-          <strong>{user}</strong>
-          <small>{role}</small>
+        <div className="ws-scroll">
+          {groups.map(
+            ({ label, items }) =>
+              items.length > 0 && (
+                <div key={label} className="ws-group">
+                  <p>{label}</p>
+                  {items.map((item) => {
+                    const Icon = item.icon;
+                    if (!item.children?.length) return link(item, <Icon />);
+                    const open = expanded === item.href;
+                    return (
+                      <div key={item.href}>
+                        <button
+                          type="button"
+                          aria-expanded={open}
+                          data-current={item.href === current}
+                          onClick={() =>
+                            setExpanded(open ? undefined : item.href)
+                          }
+                        >
+                          <Icon />
+                          <span>{item.label}</span>
+                          {open ? <ChevronDown /> : <ChevronRight />}
+                        </button>
+                        {open && (
+                          <div className="ws-sub">
+                            {item.children.map((child) => link(child))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ),
+          )}
         </div>
-      </div>
+        <div className="ws-group ws-settings">
+          {settingsHref &&
+            link({ href: settingsHref, label: "设置" }, <Settings />)}
+          {link({ href: "/mcp-connect", label: "MCP与智能体" }, <Bot />)}
+        </div>
+      </nav>
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger
+          className="ws-user"
+          aria-label={`用户菜单，${user}`}
+        >
+          <span>{Array.from(user)[0]}</span>
+          <span>
+            <strong>{user}</strong>
+            <small>{role}</small>
+          </span>
+          <ChevronsUpDown size={16} />
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content
+            className="ws-user-menu"
+            side="top"
+            align="start"
+            sideOffset={4}
+          >
+            <DropdownMenu.Item disabled={logoutDisabled} onSelect={onLogout}>
+              <LogOut size={16} />
+              退出登录
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
     </>
   );
 }
@@ -196,6 +235,10 @@ export function AppShell(props: ShellProps) {
                 </Dialog.Close>
                 <AppSidebar
                   {...props}
+                  onLogout={() => {
+                    setMobile(false);
+                    props.onLogout();
+                  }}
                   onNavigate={(href) => {
                     setMobile(false);
                     onNavigate(href);
@@ -214,19 +257,6 @@ export function AppShell(props: ShellProps) {
             <strong>{title}</strong>
           </div>
           {props.headerActions}
-          <span className="ws-name">{props.user}</span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-label="退出登录"
-            title="退出登录"
-            disabled={props.logoutDisabled}
-            onClick={props.onLogout}
-          >
-            <LogOut />
-            <span>退出登录</span>
-          </Button>
         </header>
         <div className={props.mainClassName}>
           <main className="ws-page">{props.children}</main>

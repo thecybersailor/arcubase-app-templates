@@ -45,7 +45,8 @@ async function access(browser) {
   const second = await login(browser, "sales2", "陈雨", "销售订单");
   await fill(second, "搜索", no);
   await text(second, "没有匹配的记录");
-  await click(second.locator(".tools"), "清空筛选");
+  assert.equal(await button(second, "清空筛选").count(), 1);
+  await click(second, "清空筛选");
   await records(second, 0);
   await second.goto(new URL(href, ERP_URL).href);
   await text(second, unavailable);
@@ -58,7 +59,8 @@ async function access(browser) {
   const tab = await first.context().newPage();
   await tab.goto(ERP_URL);
   await link(tab, no).waitFor();
-  await click(first, "退出登录");
+  await click(first, "用户菜单，许宁");
+  await first.getByRole("menuitem", { name: "退出登录" }).click();
   for (const page of [first, tab]) {
     await page.locator("input[autocomplete=username]").waitFor();
     assert.equal(await page.locator("header.top, table").count(), 0);
@@ -72,6 +74,12 @@ async function access(browser) {
 
 async function catalog(browser) {
   const page = await login(browser, "warehouse", "沈知远", "仓库作业");
+  await text(page, "全仓作业统计 · 筛选仅影响下方列表");
+  await records(page, 6);
+  await fill(page, "搜索", "no-matching-operation");
+  await records(page, 0);
+  await text(page.locator(".metric").first(), "6");
+  await click(page, "清空筛选");
   await navigate(page, "商品目录");
   await click(page, "新建商品");
   await click(panel(page), "取消");
@@ -120,6 +128,18 @@ async function overdraw(browser) {
   const actual = field(warehouse, "实盘 甲仓 LAMP-BK A");
   const row = rows(warehouse).filter({ hasText: "甲仓" });
   await text(row, "3 件");
+  await click(row, "补录批次");
+  const extra = rows(warehouse).filter({
+    has: field(warehouse, "实盘 甲仓 LAMP-BK"),
+  });
+  await fill(extra, "盘点批次", "A");
+  await text(extra, "该追踪号已存在，请在原行盘点");
+  await fill(extra, "盘点批次", "B");
+  await fill(extra, "实盘 甲仓 LAMP-BK", 2);
+  await click(extra, "应用");
+  await text(dialog(warehouse, "应用盘点差异"), "在手 0 实盘 2 差异 2");
+  await click(dialog(warehouse, "应用盘点差异"), "取消");
+  await click(extra, "清除");
   await actual.fill("2");
   await click(row, "应用");
   await click(dialog(warehouse, "应用盘点差异"), "取消");
@@ -129,6 +149,14 @@ async function overdraw(browser) {
   await choose(sheet, "往来方", "松石设计事务所");
   await choose(sheet, "仓库", "甲仓");
   await choose(sheet, "商品规格", sku);
+  await fill(sheet, "数量", 2);
+  await click(sheet, "添加商品行");
+  const secondLine = sheet.locator("section").filter({ hasText: "商品行 2" });
+  await choose(secondLine, "商品规格", sku);
+  await fill(secondLine, "数量", 2);
+  await text(secondLine, "本行可预占 1 件");
+  await text(secondLine, "库存不足 · 缺 1 件，仍可确认");
+  await secondLine.getByTitle("移除商品行").click();
   await fill(sheet, "数量", 4);
   await fill(sheet, "单价", 450);
   await text(sheet, "库存不足 · 缺 1 件，仍可确认");

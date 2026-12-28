@@ -36,7 +36,7 @@ try {
   await dialog.waitFor({ state: "hidden" });
   await button(p, "查看生产计划").click();
   const plan = row(p, sale);
-  await button(plan, "审批并下发").click();
+  await button(plan, "确认并下发").click();
   await button(p, "确认下发").click();
   const order = plan.getByRole("button", { name: /^GD/ });
   const no = await order.innerText();

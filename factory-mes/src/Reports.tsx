@@ -52,7 +52,9 @@ const total = (
 const hours = (minutes: number) => Number((minutes / 60).toFixed(2));
 export function ReportLogs({ data: d, logs, run }: Props & { logs: Log[] }) {
   const ask = useAsk();
-  const canApprove = has(d, "supervisor", "finance");
+  const canApprove = (l: Log) =>
+    has(d, "supervisor") ||
+    (has(d, "finance") && l.wageMode === "time" && !l.late);
   const status = (l: Log) => (active(l) ? l.approval : "reversed");
   const review = async (action: string, l: Log) => {
     if (
@@ -113,9 +115,10 @@ export function ReportLogs({ data: d, logs, run }: Props & { logs: Log[] }) {
         [
           "操作",
           (l) =>
-            active(l) && (
+            active(l) &&
+            !byId(d.workOrderOperations, l.operationId)?.isOutsource && (
               <div className="toolbar">
-                {l.approval === "pending" && canApprove && (
+                {l.approval === "pending" && canApprove(l) && (
                   <>
                     <Button
                       variant="outline"
@@ -348,18 +351,25 @@ export function Reports(p: Props & { title: string }) {
       [o.no, byId(d.items, o.itemId)?.name].some((s) => s?.includes(query)) &&
       during(o.createdAt),
   );
-  const sessions = d.workSessions.filter(
-    (s) =>
-      (!who || s.memberId === who) &&
-      during(s.startedAt) &&
-      [
-        person(d, s.memberId),
-        byId(
-          d.workOrders,
-          byId(d.workOrderOperations, s.operationId)?.workOrderId,
-        )?.no,
-      ].some((v) => v?.includes(query)),
-  );
+  const sessions = d.workSessions
+    .map((s) => {
+      const op = byId(d.workOrderOperations, s.operationId);
+      const order = byId(d.workOrders, op?.workOrderId);
+      return {
+        ...s,
+        orderNo: order?.no,
+        product: byId(d.items, order?.itemId)?.name,
+        processName: op?.processName,
+      };
+    })
+    .filter(
+      (s) =>
+        (!who || s.memberId === who) &&
+        during(s.startedAt) &&
+        [person(d, s.memberId), s.orderNo, s.product].some((v) =>
+          v?.includes(query),
+        ),
+    );
   function body() {
     if (path.startsWith("/production/reports"))
       return (
@@ -432,14 +442,13 @@ export function Reports(p: Props & { title: string }) {
     if (path === "/reports/attendance")
       return (
         <Table
-          title="打卡统计"
+          title="工序作业记录"
           rows={sessions}
           cols={[
             ["员工", (s) => person(d, s.memberId)],
-            [
-              "工序",
-              (s) => byId(d.workOrderOperations, s.operationId)?.processName,
-            ],
+            ["工单", (s) => s.orderNo],
+            ["产品", (s) => s.product],
+            ["工序", (s) => s.processName],
             ["开工时间", (s) => date(s.startedAt)],
             ["结束时间", (s) => date(s.endedAt)],
             ["暂停原因", (s) => s.pauseReason],
@@ -666,7 +675,6 @@ export function Inventory({
             <Stats
               pairs={[
                 ["库存数量", selected.onHand],
-                ["预留数量", selected.reserved],
                 ["可用数量", sub(selected.onHand, selected.reserved)],
               ]}
             />
@@ -853,7 +861,7 @@ export function Board(p: Props) {
     <div className="board stack">
       <div className="toolbar apart">
         <h2>
-          {path === "/board/machines" ? "机台使用率看板" : "车间进度看板"}
+          {path === "/board/machines" ? "机台报工时长看板" : "车间进度看板"}
         </h2>
         <div className="toolbar">
           {path === "/board/machines" && (
@@ -878,20 +886,20 @@ export function Board(p: Props) {
       {path === "/board/machines" ? (
         <>
           <p className="muted">
-            使用率按当日累计报工时长除以 24 小时计算，跨天工时按北京时间拆分。
+            报工占比按当日累计报工时长除以 24 小时计算，跨天工时按北京时间拆分。
           </p>
           <Stats
             plain
             pairs={[
               ["机台总数", machines.length],
-              ["当日在用机台", machines.filter((m) => m.count).length],
+              ["当日报工机台", machines.filter((m) => m.count).length],
               [
-                "平均使用率",
+                "平均报工占比",
                 (
                   rates.reduce((a, b) => a + b, 0) / (rates.length || 1)
                 ).toFixed(1) + "%",
               ],
-              ["最高使用率", Math.max(0, ...rates).toFixed(1) + "%"],
+              ["最高报工占比", Math.max(0, ...rates).toFixed(1) + "%"],
               ["累计报工条数", machines.reduce((a, b) => a + b.count, 0)],
             ]}
           />
@@ -938,19 +946,24 @@ export function Overview({ data: d, path, go }: Props) {
           ],
           [
             "低于安全库存",
-            d.stockBalances.filter(
-              (b) =>
-                cmp(b.onHand, byId(d.items, b.itemId)?.safetyStock ?? "0") < 0,
-            ).length,
+            !d.canViewInventory
+              ? "无权限"
+              : d.stockBalances.filter(
+                  (b) =>
+                    cmp(b.onHand, byId(d.items, b.itemId)?.safetyStock ?? "0") <
+                    0,
+                ).length,
             home ? Warehouse : undefined,
           ],
           [
             "缺料项",
-            d.mrpLines.filter(
-              (l) =>
-                +l.shortageQty > 0 &&
-                byId(d.mrpRuns, l.runId)?.status === "calculated",
-            ).length,
+            !d.canViewInventory
+              ? "无权限"
+              : d.mrpLines.filter(
+                  (l) =>
+                    +l.shortageQty > 0 &&
+                    byId(d.mrpRuns, l.runId)?.status === "calculated",
+                ).length,
             home ? PackageSearch : undefined,
           ],
         ]}

@@ -39,12 +39,11 @@ export function mul(x: string, y: string) {
 
 export function money(value: string) {
   const { n, scale } = parts(value);
-  const factor = 10n ** BigInt(scale);
-  const cents = (n * 100n + factor / 2n) / factor;
+  const [whole, fraction = ""] = render(n < 0n ? -n : n, scale).split(".");
   return (
-    "¥" +
-    (cents / 100n).toLocaleString("zh-CN") +
+    (n < 0n ? "-¥" : "¥") +
+    BigInt(whole).toLocaleString("zh-CN") +
     "." +
-    String(cents % 100n).padStart(2, "0")
+    fraction.padEnd(2, "0")
   );
 }

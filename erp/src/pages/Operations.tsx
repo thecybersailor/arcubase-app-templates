@@ -57,25 +57,30 @@ export function Operations() {
     status: (filter as "等待" | "就绪" | "已完成") || undefined,
   });
   const stats = (
-    <MetricTray>
-      {metrics.map(([name, value, key, Icon], i) => (
-        <Button
-          key={key}
-          variant="outline"
-          className={"metric m" + i}
-          aria-pressed={filter === value}
-          onClick={() => set({ filter: value })}
-        >
-          <span>
-            <span>{name}</span>
-            <b>{state.data?.stats[key] ?? "—"}</b>
-          </span>
-          <span className="tile">
-            <Icon />
-          </span>
-        </Button>
-      ))}
-    </MetricTray>
+    <>
+      <p className="text-xs text-muted-foreground">
+        全仓作业统计 · 筛选仅影响下方列表
+      </p>
+      <MetricTray>
+        {metrics.map(([name, value, key, Icon], i) => (
+          <Button
+            key={key}
+            variant="outline"
+            className={"metric m" + i}
+            aria-pressed={filter === value}
+            onClick={() => set({ filter: value })}
+          >
+            <span>
+              <span>{name}</span>
+              <b>{state.data?.stats[key] ?? "—"}</b>
+            </span>
+            <span className="tile">
+              <Icon />
+            </span>
+          </Button>
+        ))}
+      </MetricTray>
+    </>
   );
   return (
     <>

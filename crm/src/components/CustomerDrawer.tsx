@@ -268,7 +268,7 @@ export function CustomerDrawer({
             </h3>
             <div className="space-y-2">
               {detail.linkedLeads.length === 0 ? (
-                <p className="text-xs text-stone-400">暂无关联线索或商机</p>
+                <p className="text-xs text-stone-400">暂无可见的关联线索或商机</p>
               ) : (
                 detail.linkedLeads.map((l) => (
                   <button

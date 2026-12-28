@@ -3,7 +3,7 @@ import { v } from "arcubase/values";
 import { mutation } from "./_generated/server.js";
 import { components } from "./_generated/api.js";
 import type { Id, Doc } from "./_generated/dataModel.js";
-import { grants, permission, notify } from "./lib/core.js";
+import { grants, permission } from "./lib/core.js";
 import { createOrder, operations } from "./lib/workOrders.js";
 import { mul } from "./lib/decimal.js";
 
@@ -434,10 +434,6 @@ export const examples = mutation({
       finishedQty: goodQty,
       defectQty: String(defect),
     });
-    if (i === 2) {
-      await notify(ctx, staff.admin, "工单 GD-DEMO-03 已逾期，请核对生产进度");
-      await notify(ctx, staff.supervisor, "工单 GD-DEMO-03 有报工等待审批");
-    }
     return { seeded: true };
   },
 });

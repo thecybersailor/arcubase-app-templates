@@ -1,3 +1,5 @@
+import { checkLanguages } from "./locales.mjs";
+import { checkNavigation } from "./navigation.mjs";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -26,9 +28,11 @@ try {
     url = "http://127.0.0.1:" + address.port;
   }
 
-  const page = await browser.newPage({
+  const context = await browser.newContext({
+    locale: "en-US",
     viewport: { width: 1440, height: 1000 },
   });
+  const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.setDefaultTimeout(10000);
@@ -42,7 +46,11 @@ try {
     return route.continue();
   });
   const click = (name) =>
-    page.getByRole("button", { name, exact: true }).first().click();
+    page
+      .getByRole("button", { name, exact: true })
+      .or(page.getByRole("link", { name, exact: true }))
+      .first()
+      .click();
   const fill = (name, value) =>
     page
       .getByLabel(name, { exact: true })
@@ -63,6 +71,8 @@ try {
       Array.from(document.images).every((img) => img.naturalWidth > 0),
   );
   await shot("overview");
+  await checkLanguages(page, url);
+  await checkNavigation(page, url);
   await page.setViewportSize({ width: 390, height: 844 });
   await shot("mobile");
   assert.equal(
@@ -74,6 +84,12 @@ try {
   await click("Add product");
   const title = "Oak shelf " + Date.now();
   await fill("Product title", title);
+  assert.equal(
+    await page
+      .getByLabel("Product title", { exact: true })
+      .getAttribute("data-slot"),
+    "input",
+  );
   await fill("SKU", "OAK-" + Date.now());
   await fill("Price", "39.90");
   await fill("On hand", "9");
@@ -81,18 +97,103 @@ try {
   await fill("Option name", "Finish");
   await fill("Option values", "Oak, Walnut");
   await page.getByLabel("Initial variant").selectOption("Oak");
-  await click("Create product");
+  await click("Save");
   await page.getByText(title).first().waitFor();
-  await page.getByRole("button", { name: title }).first().click();
+  await page
+    .locator("main h1")
+    .getByText(title, { exact: true })
+    .or(page.locator("main h1").filter({ hasText: title }))
+    .first()
+    .waitFor();
+  await click("Back");
+  await page.waitForURL(/#Products$/, { timeout: 3000 });
+  await page.goForward();
+  await page.locator("main h1").filter({ hasText: title }).waitFor();
+  const status = page.getByRole("combobox", { name: "Status", exact: true });
+  assert.equal(await status.getAttribute("data-slot"), "native-select");
+  await status.selectOption("draft");
+  await click("Discard");
+  assert.equal(await status.inputValue(), "active");
+  await page.getByText("Add variant", { exact: true }).click();
+  await fill("Variant SKU", "TEMP");
+  await fill("Variant SKU", "");
+  await page.getByLabel("Finish").selectOption("Walnut");
+  await page.getByLabel("Finish").selectOption("Oak");
+  await click("Settings");
+  await page
+    .getByRole("heading", { name: "Store details" })
+    .waitFor({ timeout: 3000 });
+  await page.goBack();
+  await page.getByText("Add variant", { exact: true }).click();
   await fill("Variant SKU", "WAL-" + Date.now());
   await fill("Variant price", "42.50");
   await page.getByLabel("Finish").selectOption("Walnut");
-  await click("Add variant");
+  await click("Create variant");
   await page
     .getByText(/Finish: Walnut/)
     .first()
     .waitFor();
-  await click("Close");
+  const productUrl = page.url();
+  await click("Settings");
+  await page.waitForURL(/#Settings$/);
+  await page.goBack();
+  await page.waitForURL(productUrl);
+  await fill("Price", "44.50");
+  const leaveDialog = page.getByRole("alertdialog", {
+    name: "Discard unsaved changes?",
+  });
+  await page.getByRole("link", { name: "Orders", exact: true }).first().click();
+  await leaveDialog.waitFor({ timeout: 2500 });
+  await leaveDialog.getByRole("button", { name: "Keep editing" }).click();
+  await page.waitForURL(productUrl);
+  await page.goForward();
+  await leaveDialog.waitFor();
+  await leaveDialog.getByRole("button", { name: "Keep editing" }).click();
+  await page.waitForURL(productUrl);
+  await page.goBack();
+  await leaveDialog.waitFor();
+  await page.keyboard.press("Escape");
+  await page.waitForURL(productUrl);
+  assert.equal(
+    await page.getByLabel("Price", { exact: true }).inputValue(),
+    "44.50",
+  );
+  for (const width of [320, 390, 768, 1024, 1512]) {
+    await page.setViewportSize({ width, height: 844 });
+    const bar = await page.locator(".save-bar").boundingBox();
+    assert.ok(
+      bar.height < 56 && bar.x >= 0 && bar.x + bar.width <= width,
+      "Save controls should fit on one line at " + width,
+    );
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await click("Discard");
+  await page.goForward();
+  await page.waitForURL(/#Settings$/, { timeout: 2200 });
+  await page.goBack();
+  await page.waitForURL(productUrl);
+  assert.equal(
+    await page.getByLabel("Price", { exact: true }).inputValue(),
+    "42.50",
+  );
+  await fill("Price", "44.50");
+  await click("Save");
+  await page.locator(".save-bar").waitFor({ state: "detached" });
+  await page.reload();
+  assert.equal(
+    await page.getByLabel("Price", { exact: true }).inputValue(),
+    "44.50",
+  );
+  await fill("Price", "48.00");
+  await click("Products");
+  await leaveDialog
+    .getByRole("button", { name: "Discard", exact: true })
+    .click();
+  await fill("Search products", title);
+  assert.equal(await page.locator("tbody tr").count(), 1);
+  await fill("Search products", "WAL-");
+  await page.locator('tbody a[href^="#Products/"]').first().click();
+  await page.waitForURL(productUrl);
   await click("Inventory");
   await fill("Search inventory", title);
   await click("Adjust");
@@ -109,7 +210,7 @@ try {
     .locator("tbody tr")
     .filter({ hasText: "Ready to ship" })
     .first()
-    .getByRole("button")
+    .locator('a[href^="#Orders/"]')
     .first()
     .click();
   await shot("order");
@@ -118,7 +219,12 @@ try {
   await fill("Tracking number", tracking);
   await click("Ship items");
   await page.getByText(tracking, { exact: false }).first().waitFor();
-  await click("Close");
+  await page
+    .locator(".order-shipment")
+    .getByText(/1 × FS-/)
+    .waitFor();
+  await click("Back");
+  await click("Orders");
   await click("Returns");
   await click("Approve return");
   await page.getByLabel("Restock").first().fill("1");
@@ -128,11 +234,11 @@ try {
     .locator("tbody tr")
     .filter({ hasText: "received" })
     .first()
-    .getByRole("button")
+    .locator('a[href^="#Orders/"]')
     .first()
     .click();
   await page
-    .locator("summary")
+    .locator(".disclosure-trigger")
     .filter({ hasText: "Refund FS-" })
     .first()
     .click();
@@ -140,7 +246,7 @@ try {
   await fill("Refund reason", "Returned in good condition");
   await click("Issue refund");
   await page.getByText(/Returned in good condition ·/).waitFor();
-  await click("Close");
+  await click("Back");
   await click("Finance");
   async function reconcile(status) {
     await page
@@ -148,7 +254,8 @@ try {
       .filter({ hasText: "refund" })
       .filter({ hasText: "pending" })
       .first()
-      .locator("summary")
+      .locator(".disclosure-trigger")
+      .filter({ hasText: "Reconcile" })
       .click();
     await fill("External receipt ID", "receipt-" + Date.now());
     await page
@@ -156,6 +263,11 @@ try {
       .filter({ visible: true })
       .first()
       .selectOption(status);
+    await click("Record result");
+    const verification = page
+      .getByRole("checkbox", { name: "I verified the receipt and amount" })
+      .first();
+    assert.equal(await verification.isChecked(), false);
     await page
       .getByLabel("I verified the receipt and amount")
       .filter({ visible: true })
@@ -170,12 +282,13 @@ try {
     .filter({ hasText: "failed" })
     .first()
     .waitFor();
+  await click("Orders");
   await click("Returns");
   await page
     .locator("tbody tr")
     .filter({ hasText: "received" })
     .first()
-    .getByRole("button")
+    .locator('a[href^="#Orders/"]')
     .first()
     .click();
   await page.getByRole("button", { name: "Void refund" }).waitFor();
@@ -184,7 +297,7 @@ try {
     .getByText(/refund · manual/)
     .last()
     .waitFor();
-  await click("Close");
+  await click("Back");
   await click("Finance");
   await reconcile("succeeded");
   await page
@@ -195,56 +308,118 @@ try {
     .waitFor();
   await click("Customers");
   await click("Maya Chen");
-  await page.locator("summary").filter({ hasText: "Freeze funds" }).click();
+  const customerDialog = page.getByRole("dialog", { name: "Customer details" });
+  await customerDialog.waitFor();
+  await page.mouse.click(5, 5);
+  assert.ok(await customerDialog.isVisible());
+  await page.keyboard.press("Control+k");
+  assert.ok(
+    await customerDialog.evaluate((el) => el.contains(document.activeElement)),
+  );
+  await page.keyboard.press("Escape");
+  await customerDialog.waitFor({ state: "detached" });
+  await page.waitForFunction(
+    () =>
+      document.activeElement?.textContent.includes("Maya Chen") &&
+      document.activeElement.tagName === "BUTTON",
+  );
+  await click("Maya Chen");
+  await page
+    .locator(".disclosure-trigger")
+    .filter({ hasText: "Freeze funds" })
+    .click();
   await fill("Amount", "2.50");
   await fill("Reason", "Account review");
-  await click("Freeze funds");
-  await page.locator("summary").filter({ hasText: "Release $2.50" }).click();
+  await page
+    .getByRole("dialog")
+    .locator("button[type=submit]")
+    .filter({ hasText: "Freeze funds" })
+    .click();
+  await page
+    .locator(".disclosure-trigger")
+    .filter({ hasText: "Release $2.50" })
+    .click();
   await page
     .getByLabel("Reason", { exact: true })
     .last()
     .fill("Review complete");
   await click("Release funds");
   await page
-    .locator("summary")
+    .locator(".disclosure-trigger")
     .filter({ hasText: "Release $2.50" })
     .waitFor({ state: "detached" });
   await click("Close");
   await click("Support");
   await click("Update delivery instructions");
   await fill("Reply", "Afternoon delivery noted.");
+  await page.getByRole("checkbox", { name: "Visible to customer" }).check();
+  await page.locator('[role=dialog] a[href^="#Orders/"]').first().click();
+  await page.locator(".detail-header").waitFor();
+  await page.goBack();
+  const visibility = page.getByRole("checkbox", {
+    name: "Visible to customer",
+  });
+  assert.equal(await visibility.isChecked(), true);
+  await visibility.uncheck();
   await click("Save reply");
+  await page.waitForFunction(
+    () => document.querySelector("textarea[name=body]")?.value === "",
+    "",
+    { timeout: 3000 },
+  );
   await page
     .getByText(/Internal note · Afternoon delivery noted/)
     .first()
     .waitFor();
+  assert.equal(await visibility.isChecked(), false);
+  await fill("Reply", "Your delivery window is confirmed.");
+  await page.locator('label[for="reply-visible"]').click();
+  assert.equal(await visibility.isChecked(), true);
+  await click("Save reply");
+  await page
+    .getByText("Reply · Your delivery window is confirmed.", { exact: true })
+    .waitFor();
+  assert.equal(await visibility.isChecked(), false);
   await click("Close");
+  await click("Products");
   await click("Collections");
   await click("Add collection");
   await fill("Title", "Office essentials");
   await page.getByLabel("Sora Table Lamp").check();
   await click("Create collection");
   await page.getByText("Office essentials", { exact: true }).waitFor();
+  await page.getByRole("link", { name: "Office essentials" }).click();
+  await page
+    .locator("main h1")
+    .filter({ hasText: "Office essentials" })
+    .waitFor();
   await click("Discounts");
   await click("Add discount");
   await fill("Discount code", "SUMMER25");
   await fill("Percentage (%)", "25");
   await click("Create discount");
   await page.getByText("SUMMER25", { exact: true }).waitFor();
+  await page.getByRole("link", { name: "SUMMER25" }).click();
+  await page.locator("main h1").filter({ hasText: "SUMMER25" }).waitFor();
   for (const name of ["Content", "Analytics", "Online Store", "Settings"]) {
     await click(name);
     await page.getByRole("heading", { name, exact: true }).waitFor();
   }
   await fill("Store name", "Forma Studio Test");
   await click("Save settings");
-  await page.locator(".identity").getByText("Forma Studio Test").waitFor();
+  await page
+    .locator(".identity")
+    .filter({ hasText: "Forma Studio Test" })
+    .waitFor();
   await fill("Search store", "Sora");
   await page
-    .getByRole("button", { name: /Sora Table Lamp/ })
+    .getByRole("link", { name: /Sora Table Lamp/ })
     .first()
     .click();
-  await page.getByRole("dialog", { name: "Product details" }).waitFor();
-  await click("Close");
+  await page
+    .locator("main h1")
+    .filter({ hasText: "Sora Table Lamp" })
+    .waitFor();
   // Exercise the restricted view; authorization itself is checked by the backend tests.
   await page.route("**/__demo", async (route) => {
     const response = await route.fetch();
@@ -255,10 +430,7 @@ try {
   await page.goto(new URL("/?role-test#Home", url).href);
   await page.getByRole("heading", { name: "Home" }).waitFor();
   assert.equal(await page.getByText("Order value", { exact: true }).count(), 0);
-  assert.equal(
-    await page.getByRole("button", { name: "Customers" }).count(),
-    0,
-  );
+  assert.equal(await page.getByRole("link", { name: "Customers" }).count(), 0);
   await click("Orders");
   await page.getByRole("heading", { name: "Orders" }).waitFor();
   assert.equal(
@@ -269,6 +441,18 @@ try {
   await page.getByRole("heading", { name: "Products" }).waitFor();
   assert.equal(
     await page.getByRole("columnheader", { name: "Price" }).count(),
+    0,
+  );
+  await page.locator('tbody a[href^="#Products/"]').first().click();
+  await page.locator(".detail-header").waitFor();
+  assert.equal(await page.getByLabel("Price", { exact: true }).count(), 0);
+  await page.goto(new URL("/?role-test#Products/new", url).href);
+  await page.getByRole("heading", { name: "Page unavailable" }).waitFor();
+  await click("Orders");
+  await page.locator('tbody a[href^="#Orders/"]').first().click();
+  await page.locator(".detail-header").waitFor();
+  assert.equal(
+    await page.getByRole("heading", { name: /Payment|Refunds/ }).count(),
     0,
   );
   assert.deepEqual(errors, []);

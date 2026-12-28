@@ -6,6 +6,7 @@ import type { Id } from "../../arcubase/_generated/dataModel.js";
 import { useView, type Data } from "../lib/useView.js";
 import { useWorkspace } from "../lib/workspace.js";
 import { add, mul, money, numeric, positive } from "../lib/decimal.js";
+import { precedingDemand } from "../lib/quotation.js";
 import { warehouseChoices } from "../pages/Stock.js";
 import { Button } from "./ui/button.js";
 import {
@@ -58,6 +59,7 @@ function NewOrder() {
     patch({
       lines: lines.map((l, i) => (i === index ? { ...l, ...change } : l)),
     });
+  const prior = precedingDemand(lines);
   const total = lines.reduce((n, l) => add(n, mul(l.qty, l.unitPrice)), "0");
   const submit = () => {
     for (const [i, l] of lines.entries()) {
@@ -142,7 +144,12 @@ function NewOrder() {
             </div>
             <div className="between">
               {sku && (
-                <Supply sku={sku} warehouseId={warehouseId} qty={l.qty} />
+                <Supply
+                  sku={sku}
+                  warehouseId={warehouseId}
+                  qty={l.qty}
+                  prior={prior[i]}
+                />
               )}
               <b>{money(mul(l.qty, l.unitPrice))}</b>
             </div>
@@ -171,6 +178,7 @@ function OrderDetail({ order: o }: { order: Order }) {
   const purchase = useMutation(api.purchase.confirm);
   const sales = useMutation(api.sales.confirm);
   const approve = useMutation(api.purchase.approve);
+  const prior = precedingDemand(o.lines);
   const waiting = o.status === "待审批";
   const confirm = () => {
     const args = { orderId: o.orderId, expectedVersion: o.version };
@@ -212,7 +220,7 @@ function OrderDetail({ order: o }: { order: Order }) {
           {o.partner}　·　{o.warehouse}
         </b>
       </div>
-      {o.lines.map((l) => (
+      {o.lines.map((l, i) => (
         <section key={l.orderLineId}>
           <div className="between">
             <Product sku={l} />
@@ -229,7 +237,12 @@ function OrderDetail({ order: o }: { order: Order }) {
             </b>
           </div>
           {o.status === "报价" && (
-            <Supply sku={l} warehouseId={o.warehouseId} qty={l.qty} />
+            <Supply
+              sku={l}
+              warehouseId={o.warehouseId}
+              qty={l.qty}
+              prior={prior[i]}
+            />
           )}
         </section>
       ))}
