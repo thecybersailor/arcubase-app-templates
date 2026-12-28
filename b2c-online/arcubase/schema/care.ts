@@ -1,6 +1,6 @@
 import { defineTable } from "arcubase/server"
 import { v } from "arcubase/values"
-import { attachment } from "../lib/attachments.js"
+import { attachment } from "./values.js"
 
 export const invoiceProfile = v.object({
   kind: v.union(v.literal("personal"), v.literal("company")),

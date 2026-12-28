@@ -1,6 +1,6 @@
 import { defineTable } from "arcubase/server"
 import { v } from "arcubase/values"
-import { attachment } from "../lib/attachments.js"
+import { attachment } from "./values.js"
 
 export const banner = {
   title: v.string(),

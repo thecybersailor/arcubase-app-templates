@@ -1,4 +1,5 @@
 import { v } from "arcubase/values"
+export const attachment = v.object({ name: v.string(), data: v.string() })
 export const address = v.object({
   recipient: v.string(),
   phone: v.string(),

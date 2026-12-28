@@ -21,7 +21,7 @@ const accounts = [
   ["admin", "陈卓", "admin"],
   ["planner", "徐晓", "planner"],
   ["supervisor", "林海", "supervisor"],
-  ["operator1", "王磊", "operator"],
+  ["operator1", "周航", "operator"],
   ["operator2", "周敏", "operator"],
   ["warehouse", "沈知远", "warehouse"],
   ["qc", "李静", "qc"],

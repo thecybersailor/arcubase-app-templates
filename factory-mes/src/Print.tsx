@@ -34,7 +34,7 @@ function image(
   width: number,
   height: number,
   strings: string[],
-  center = false,
+  layout: "default" | "center" | "demoHeader" = "default",
 ) {
   const canvas = document.createElement("canvas");
   canvas.width = width * 9;
@@ -43,8 +43,23 @@ function image(
   if (!c) throw new Error(tr("当前浏览器不支持生成打印图片"));
   c.fillStyle = "#fff";
   c.fillRect(0, 0, canvas.width, canvas.height);
+  const center = layout === "center";
   c.textAlign = center ? "center" : "left";
   c.textBaseline = "middle";
+  // Reserve the example manufacturer's mark for its own traveler header.
+  if (layout === "demoHeader") {
+    c.save();
+    c.translate(16, canvas.height / 2 - 90);
+    c.scale(1.8, 1.8);
+    c.fillStyle = "#135cc2";
+    c.fill(new Path2D("M50 0 94 25 70 39 50 28 6 53 6 25Z"));
+    c.fillStyle = "#102c50";
+    c.fill(new Path2D("M94 30 94 75 50 100 50 73 71 61 71 43Z"));
+    c.fillStyle = "#169caa";
+    c.fill(new Path2D("M6 58 29 45 29 61 46 71 46 98 6 75Z"));
+    c.restore();
+  }
+  const inset = layout === "demoHeader" ? 224 : 16;
   const gap = Math.min(canvas.height / (strings.length + 0.45), 62);
   for (const [idx, str] of strings.entries()) {
     c.font =
@@ -54,9 +69,9 @@ function image(
     c.fillStyle = idx ? "#354554" : "#101d2a";
     c.fillText(
       str,
-      center ? canvas.width / 2 : 16,
+      center ? canvas.width / 2 : inset,
       canvas.height / 2 + gap * (idx - (strings.length - 1) / 2),
-      canvas.width - 32,
+      canvas.width - inset - 16,
     );
   }
   if (!center) {
@@ -119,7 +134,7 @@ async function documentPdf(
             width,
             compact ? 12 : 16,
             [values[first], values[second]],
-            true,
+            "center",
           ),
         };
       }),
@@ -181,24 +196,32 @@ async function documentPdf(
           qr: "",
         });
       sheets.push({
-        head: image(tr, width - 48, 34, [
-          data.settings[0].factoryName +
-            "  /  " +
-            (materials ? tr("用料清单") : tr("工单流转卡")),
-          o.no +
-            "    " +
-            item?.code +
-            "    " +
-            item?.name +
-            "    " +
-            item?.spec,
-          tr("计划 ") +
-            o.planQty +
-            " " +
-            item?.unit +
-            tr("    交期 ") +
-            date(o.planEnd),
-        ]),
+        head: image(
+          tr,
+          width - 48,
+          34,
+          [
+            data.settings[0].factoryName +
+              "  /  " +
+              (materials ? tr("用料清单") : tr("工单流转卡")),
+            o.no +
+              "    " +
+              item?.code +
+              "    " +
+              item?.name +
+              "    " +
+              item?.spec,
+            tr("计划 ") +
+              o.planQty +
+              " " +
+              item?.unit +
+              tr("    交期 ") +
+              date(o.planEnd),
+          ],
+          !materials && data.settings[0].factoryName === "示例精密制造有限公司"
+            ? "demoHeader"
+            : "default",
+        ),
         code: o.no,
         items,
         foot: image(tr, width - 16, 10, [

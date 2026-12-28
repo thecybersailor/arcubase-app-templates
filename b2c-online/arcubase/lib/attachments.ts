@@ -1,7 +1,8 @@
-import { v, type Infer } from "arcubase/values"
+import type { Infer } from "arcubase/values"
+import { attachment } from "../schema/values.js"
 import { check } from "./access.js"
 
-export const attachment = v.object({ name: v.string(), data: v.string() })
+export { attachment }
 export function checkAttachment(file: Infer<typeof attachment>, kind: "image" | "invoice") {
   check(file.name.trim() && file.name.length <= 160 && !/[/\\\x00-\x1f]/.test(file.name), "Invalid file name")
   const [header, body, extra] = file.data.split(",")

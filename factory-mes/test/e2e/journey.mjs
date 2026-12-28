@@ -62,9 +62,9 @@ try {
   assert.ok(qty > 0);
   for (const step of ["下料", "机加工"]) {
     await button(row(p, step), "分配").click();
-    await toggle(dialog.getByRole("checkbox", { name: "王磊", exact: true }));
+    await toggle(dialog.getByRole("checkbox", { name: "周航", exact: true }));
     await button(p, "确认分配").click();
-    await row(p, step).getByText("王磊").waitFor();
+    await row(p, step).getByText("周航").waitFor();
   }
   await button(p, "打印流转卡").click();
   await p.locator("main img").first().waitFor();
@@ -105,7 +105,7 @@ try {
   assert.deepEqual(after, [before[0] - qty, before[1] + qty]);
   console.log("Stock", before, after);
   await open(p, "/reports/wages");
-  console.log("Wages", await row(p, "王磊").innerText());
+  console.log("Wages", await row(p, "周航").innerText());
   await open(p, "/board/machines");
   await p.getByText("01 号机", { exact: true }).first().waitFor();
   console.log("Machine board OK");

@@ -15,7 +15,7 @@ try {
   await toggle(
     d.getByRole("checkbox", { name: "仅允许指定人员报工", exact: true }),
   );
-  await toggle(d.getByRole("checkbox", { name: "王磊", exact: true }));
+  await toggle(d.getByRole("checkbox", { name: "周航", exact: true }));
   await button(d, "添加采集项").click();
   await d.getByPlaceholder("字段名称").fill("首件实测直径");
   await choose(
