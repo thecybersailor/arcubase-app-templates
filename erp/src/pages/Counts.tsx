@@ -1,0 +1,222 @@
+import { useState } from "react";
+import { useMutation } from "arcubase/react";
+import { api } from "../../arcubase/_generated/api.js";
+import { useView, type Data } from "../lib/useView.js";
+import { useWorkspace } from "../lib/workspace.js";
+import { numeric, sub } from "../lib/decimal.js";
+import {
+  Product,
+  Records,
+  showNum,
+  Num,
+  tracks,
+  productName,
+} from "../components/Records.js";
+import { Button } from "../components/ui/button.js";
+import { Input } from "../components/ui/input.js";
+import { CountDialog } from "../components/CountDialog.js";
+import { stockKey, useWarehouseFilters, warehouseChoices } from "./Stock.js";
+
+type Row = Data<typeof api.counts.list>["rows"][number];
+type Draft = {
+  base: string;
+  balanceVersion: number;
+  actual: string;
+  code: string;
+};
+
+export function Counts() {
+  const { request, can } = useWorkspace();
+  const state = useView(
+    "counts",
+    useMutation(api.counts.list),
+    useWarehouseFilters(),
+  );
+  const apply = useMutation(api.counts.apply);
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [selected, select] = useState<string>();
+  function draftKey(r: Row) {
+    const empty = stockKey({ ...r, trackingCode: undefined });
+    return r.trackingCode && drafts[empty]?.code.trim() === r.trackingCode
+      ? empty
+      : stockKey(r);
+  }
+  const row = state.data?.rows.find((r) => draftKey(r) === selected);
+  const draft = selected ? drafts[selected] : undefined;
+  function clear(key: string) {
+    setDrafts((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    request.clear();
+  }
+  function save(r: Row, d: Draft) {
+    const { warehouseId, skuId } = r;
+    const { actual, base, balanceVersion } = d;
+    const trackingCode = d.code.trim() || undefined;
+    request.submit(
+      "counts.apply",
+      (requestId) =>
+        apply({
+          requestId,
+          warehouseId,
+          skuId,
+          trackingCode,
+          actual,
+          base,
+          balanceVersion,
+        }),
+      () => {
+        select(undefined);
+        clear(draftKey(r));
+        request.setMessage(
+          productName(r) +
+            " · 已应用盘点，当前在手 " +
+            actual +
+            " " +
+            r.unit +
+            (sub(actual, base) === "0" ? "，无差异，不生成移动。" : ""),
+        );
+      },
+    );
+  }
+  function cells(r: Row) {
+    const key = draftKey(r);
+    const current = drafts[key];
+    const d = current ?? {
+      code: r.trackingCode ?? "",
+      actual: "",
+      base: r.base,
+      balanceVersion: r.balanceVersion,
+    };
+    const stale = d.balanceVersion !== r.balanceVersion || d.base !== r.base;
+    const patch = (change: Partial<Draft>) => {
+      request.clear();
+      setDrafts({ ...drafts, [key]: { ...d, ...change } });
+    };
+    const editable = can("counts.apply");
+    const diff = d.actual === "" ? null : sub(d.actual, d.base);
+    const error =
+      d.actual === ""
+        ? ""
+        : !numeric(d.actual)
+          ? "实盘数量不能为负数"
+          : r.tracking === "serial" &&
+              sub(d.actual, "0") !== "0" &&
+              sub(d.actual, "1") !== "0"
+            ? "序列号实盘只能为 0 或 1"
+            : "";
+    return [
+      <Product sku={r} />,
+      r.warehouse,
+      editable && !r.trackingCode && r.tracking !== "none" ? (
+        <Input
+          aria-label={"盘点" + tracks[r.tracking]}
+          className="w-32"
+          placeholder={"填写" + tracks[r.tracking]}
+          value={d.code}
+          onChange={(e) => patch({ code: e.target.value })}
+        />
+      ) : (
+        r.trackingCode || "—"
+      ),
+      <div>
+        {showNum(r.base)} {r.unit}
+        {stale && (
+          <small className="warn">原底数 {d.base}，请复核最新在手</small>
+        )}
+      </div>,
+      editable ? (
+        <div className="w-24">
+          <Num
+            label={["实盘", r.warehouse, r.code, r.trackingCode]
+              .filter(Boolean)
+              .join(" ")}
+            v={d.actual}
+            set={(actual) => patch({ actual })}
+          />
+          {error && (
+            <small role="alert" className="text-red-700">
+              {error}
+            </small>
+          )}
+        </div>
+      ) : (
+        "—"
+      ),
+      diff === null || error ? "—" : showNum(diff),
+      editable && (
+        <div className="flex flex-wrap gap-1">
+          {stale ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                patch({ base: r.base, balanceVersion: r.balanceVersion })
+              }
+            >
+              采用最新底数
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={diff === null || !!error || request.busy}
+              onClick={() => {
+                request.clear();
+                select(key);
+              }}
+            >
+              应用
+            </Button>
+          )}
+          {current && (
+            <Button size="sm" variant="ghost" onClick={() => clear(key)}>
+              清除
+            </Button>
+          )}
+        </div>
+      ),
+    ];
+  }
+  return (
+    <>
+      <Records
+        state={state}
+        heads={[
+          "商品",
+          "仓库",
+          "批次 / 序列号",
+          "在手",
+          "实盘",
+          "差异",
+          "操作",
+        ]}
+        dialog={!!row}
+        options={warehouseChoices(state.data?.warehouses)}
+        rowKey={stockKey}
+        cells={cells}
+      />
+      {row && draft && (
+        <CountDialog
+          description={
+            productName(row) + " · " + row.warehouse + " " + draft.code
+          }
+          warehouse={row.warehouse}
+          actual={draft.actual}
+          base={draft.base}
+          diff={sub(draft.actual, draft.base)}
+          latest={
+            row.balanceVersion !== draft.balanceVersion ? row.base : undefined
+          }
+          close={() => {
+            select(undefined);
+            request.clear();
+          }}
+          apply={() => save(row, draft)}
+        />
+      )}
+    </>
+  );
+}

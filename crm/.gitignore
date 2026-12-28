@@ -1,0 +1,6 @@
+node_modules
+dist
+.test-dist
+.arcubase
+.env
+.env.local

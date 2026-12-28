@@ -1,0 +1,39 @@
+{
+  "name": "@arcubase-templates/crm",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Arcubase CRM application template composing organization, permissions, workflow, tags, and auth-react.",
+  "scripts": {
+    "dev": "vite",
+    "dev:backend": "arcubase dev",
+    "codegen": "arcubase codegen",
+    "build:backend": "arcubase build",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.backend.json --noEmit",
+    "test": "tsc -p tsconfig.backend.json --outDir .test-dist && node --test test/clients.test.mjs .test-dist/test/crm.test.js"
+  },
+  "dependencies": {
+    "@arcubase-packages/auth-react": "0.1.6",
+    "@arcubase-packages/auth-service-ts": "0.1.5",
+    "@arcubase-packages/organization": "0.1.3",
+    "@arcubase-packages/permissions": "0.1.3",
+    "@arcubase-packages/tags": "0.1.3",
+    "@arcubase-packages/workflow": "0.1.3",
+    "arcubase": "0.1.28",
+    "lucide-react": "^1.84.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^4.5.0",
+    "tailwindcss": "^4.1.0",
+    "typescript": "~5.9.3",
+    "vite": "^6.3.0"
+  }
+}

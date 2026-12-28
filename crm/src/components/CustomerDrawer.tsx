@@ -1,0 +1,352 @@
+import React, { useState } from "react";
+import { useMutation, useQuery } from "arcubase/react";
+import { ArrowRightLeft, Plus, Send, Trash2, User } from "lucide-react";
+import { api } from "../../arcubase/_generated/api.js";
+import type { Id } from "../../arcubase/_generated/dataModel.js";
+import {
+  STATUS_META,
+  errorMessage,
+  formatDateTime,
+  formatMoney,
+} from "../lib/format.js";
+import type { ActiveSession } from "./AuthGate.js";
+import { Badge, Button, Sheet } from "./ui.js";
+
+export function CustomerDrawer({
+  customerId,
+  session,
+  onClose,
+  onNotify,
+  onOpenLead,
+  onOpenTransfer,
+}: {
+  customerId: Id<"customers"> | null;
+  session: ActiveSession;
+  onClose: () => void;
+  onNotify: (type: "success" | "error", text: string) => void;
+  onOpenLead: (leadId: Id<"leads">) => void;
+  onOpenTransfer: (target: {
+    targetType: "customer";
+    targetId: string;
+    targetName: string;
+    fromMemberId: string;
+    mode: "request" | "direct";
+  }) => void;
+}) {
+  const detail = useQuery(api.customers.get, customerId ? { customerId } : "skip");
+  const ownerMemberId = detail?.ownerMemberId;
+  const addContact = useMutation(api.customers.addContact);
+  const removeContact = useMutation(api.customers.removeContact);
+  const removeCustomer = useMutation(api.customers.remove);
+  const addNote = useMutation(api.notes.add);
+
+  const [showContactForm, setShowContactForm] = useState(false);
+  const [cName, setCName] = useState("");
+  const [cTitle, setCTitle] = useState("");
+  const [cPhone, setCPhone] = useState("");
+  const [cEmail, setCEmail] = useState("");
+  const [noteText, setNoteText] = useState("");
+
+  const canWrite = Boolean(session.permissions["crm.customer.write"]?.allowed);
+  const canDelete = Boolean(session.permissions["crm.customer.delete"]?.allowed);
+  const canDirect = Boolean(session.permissions["crm.customer.transfer.direct"]?.allowed);
+  const canRequest = Boolean(session.permissions["crm.customer.transfer.request"]?.allowed);
+
+  return (
+    <Sheet
+      open={Boolean(customerId)}
+      onClose={onClose}
+      title={detail?.name ?? "加载中…"}
+      subtitle={detail ? `客户 · 负责人：${detail.ownerName}` : undefined}
+    >
+      {!detail ? (
+        <p className="text-sm text-slate-500">正在加载客户详情…</p>
+      ) : (
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center gap-2">
+            {detail.industry && <Badge>{detail.industry}</Badge>}
+            {detail.pendingTransferProcessId && (
+              <Badge className="bg-amber-50 text-amber-700 border-amber-200">转移审批中</Badge>
+            )}
+            {detail.tags.map((t) => (
+              <Badge key={t} className="bg-indigo-50 text-indigo-700 border-indigo-200">
+                #{t}
+              </Badge>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {ownerMemberId && !detail.pendingTransferProcessId && canDirect && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  onOpenTransfer({
+                    targetType: "customer",
+                    targetId: detail._id,
+                    targetName: detail.name,
+                    fromMemberId: ownerMemberId,
+                    mode: "direct",
+                  })
+                }
+              >
+                <ArrowRightLeft className="h-3.5 w-3.5" />
+                直接转移客户
+              </Button>
+            )}
+            {ownerMemberId && !detail.pendingTransferProcessId && !canDirect && canRequest && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  onOpenTransfer({
+                    targetType: "customer",
+                    targetId: detail._id,
+                    targetName: detail.name,
+                    fromMemberId: ownerMemberId,
+                    mode: "request",
+                  })
+                }
+              >
+                <ArrowRightLeft className="h-3.5 w-3.5" />
+                发起客户转移审批
+              </Button>
+            )}
+            {canDelete && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-rose-600 hover:bg-rose-50"
+                onClick={async () => {
+                  try {
+                    await removeCustomer({ customerId: detail._id });
+                    onNotify("success", "已删除客户");
+                    onClose();
+                  } catch (err) {
+                    onNotify("error", errorMessage(err));
+                  }
+                }}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                删除客户
+              </Button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 p-4 text-xs">
+            <div>
+              <span className="text-slate-400">电话</span>
+              <p className="mt-0.5 text-slate-800">{detail.phone || "-"}</p>
+            </div>
+            <div>
+              <span className="text-slate-400">网站</span>
+              <p className="mt-0.5 text-slate-800">{detail.website || "-"}</p>
+            </div>
+            <div className="col-span-2">
+              <span className="text-slate-400">地址</span>
+              <p className="mt-0.5 text-slate-800">{detail.address || "-"}</p>
+            </div>
+          </div>
+
+          {/* Contacts */}
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-slate-900">
+                联系人（{detail.contacts.length}）
+              </h3>
+              {canWrite && (
+                <Button variant="outline" size="sm" onClick={() => setShowContactForm((v) => !v)}>
+                  <Plus className="h-3.5 w-3.5" />
+                  新增联系人
+                </Button>
+              )}
+            </div>
+
+            {showContactForm && (
+              <form
+                className="mb-3 grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  try {
+                    await addContact({
+                      customerId: detail._id,
+                      name: cName,
+                      title: cTitle || undefined,
+                      phone: cPhone || undefined,
+                      email: cEmail || undefined,
+                    });
+                    setCName("");
+                    setCTitle("");
+                    setCPhone("");
+                    setCEmail("");
+                    setShowContactForm(false);
+                    onNotify("success", "已添加联系人");
+                  } catch (err) {
+                    onNotify("error", errorMessage(err));
+                  }
+                }}
+              >
+                <input
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                  placeholder="姓名*"
+                  value={cName}
+                  onChange={(e) => setCName(e.target.value)}
+                  required
+                />
+                <input
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                  placeholder="职位"
+                  value={cTitle}
+                  onChange={(e) => setCTitle(e.target.value)}
+                />
+                <input
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                  placeholder="手机号"
+                  value={cPhone}
+                  onChange={(e) => setCPhone(e.target.value)}
+                />
+                <input
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                  placeholder="邮箱"
+                  value={cEmail}
+                  onChange={(e) => setCEmail(e.target.value)}
+                />
+                <div className="col-span-2 flex justify-end gap-2">
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setShowContactForm(false)}>
+                    取消
+                  </Button>
+                  <Button type="submit" variant="primary" size="sm">
+                    保存
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            <div className="space-y-2">
+              {detail.contacts.map((c) => (
+                <div
+                  key={c._id}
+                  className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-xs"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <User className="h-4 w-4 text-slate-400" />
+                    <div>
+                      <span className="font-medium text-slate-800">{c.name}</span>
+                      {c.title && <span className="ml-1.5 text-slate-500">{c.title}</span>}
+                      {c.isPrimary && (
+                        <Badge className="ml-1.5 bg-indigo-50 text-indigo-700 border-indigo-200">
+                          主联系人
+                        </Badge>
+                      )}
+                      <p className="text-slate-400">
+                        {[c.phone, c.email].filter(Boolean).join(" · ") || "无联系方式"}
+                      </p>
+                    </div>
+                  </div>
+                  {canWrite && (
+                    <button
+                      type="button"
+                      className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                      onClick={async () => {
+                        try {
+                          await removeContact({ contactId: c._id });
+                          onNotify("success", "已删除联系人");
+                        } catch (err) {
+                          onNotify("error", errorMessage(err));
+                        }
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Linked Opportunities */}
+          <div>
+            <h3 className="mb-2 text-sm font-semibold text-slate-900">
+              关联销售记录（{detail.linkedLeads.length}）
+            </h3>
+            <div className="space-y-2">
+              {detail.linkedLeads.length === 0 ? (
+                <p className="text-xs text-slate-400">暂无关联线索或商机</p>
+              ) : (
+                detail.linkedLeads.map((l) => (
+                  <button
+                    key={l._id}
+                    type="button"
+                    onClick={() => onOpenLead(l._id)}
+                    className="flex w-full items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-left text-xs hover:border-indigo-300 cursor-pointer"
+                  >
+                    <div>
+                      <p className="font-medium text-slate-800">{l.name}</p>
+                      <p className="text-slate-400">负责人：{l.ownerName}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-slate-900">
+                        {formatMoney(l.expectedAmount)}
+                      </span>
+                      <Badge className={STATUS_META[l.status]?.cls}>
+                        {STATUS_META[l.status]?.label}
+                      </Badge>
+                    </div>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+
+          {/* Notes */}
+          <div>
+            <h3 className="mb-2 text-sm font-semibold text-slate-900">客户时间线</h3>
+            <form
+              className="mb-3 flex gap-2"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!noteText.trim()) return;
+                try {
+                  await addNote({
+                    targetType: "customer",
+                    targetId: detail._id,
+                    body: noteText,
+                  });
+                  setNoteText("");
+                  onNotify("success", "已添加备注");
+                } catch (err) {
+                  onNotify("error", errorMessage(err));
+                }
+              }}
+            >
+              <input
+                className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-xs"
+                placeholder="添加客户跟进备注…"
+                value={noteText}
+                onChange={(e) => setNoteText(e.target.value)}
+              />
+              <Button type="submit" variant="primary" size="sm">
+                <Send className="h-3.5 w-3.5" />
+                发布
+              </Button>
+            </form>
+            <div className="space-y-2">
+              {detail.notes.map((n) => (
+                <div
+                  key={n._id}
+                  className="rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-2 text-xs"
+                >
+                  <div className="flex justify-between text-[11px] text-slate-400">
+                    <span className="font-medium text-slate-600">{n.authorNameSnapshot}</span>
+                    <span>{formatDateTime(n.createdAt)}</span>
+                  </div>
+                  <p className="mt-1">{n.body}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </Sheet>
+  );
+}

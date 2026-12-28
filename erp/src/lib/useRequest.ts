@@ -1,0 +1,140 @@
+import { useState, useRef, useEffect } from "react";
+import { useMutation } from "arcubase/react";
+import { api } from "../../arcubase/_generated/api.js";
+import { denied, type Result } from "./useView.js";
+
+type Operation =
+  | "products.create"
+  | "purchase.save"
+  | "sales.save"
+  | "purchase.confirm"
+  | "sales.confirm"
+  | "purchase.approve"
+  | "operations.reserve"
+  | "operations.validate"
+  | "operations.transfer"
+  | "returns.create"
+  | "returns.validate"
+  | "counts.apply";
+type Recovery = {
+  message: string;
+  label: string;
+  resume: () => void;
+  edit?: () => void;
+};
+
+export function useRequest(deny: () => void, refresh: () => void) {
+  const lookup = useMutation(api.requests.lookup);
+  const [pending, setPending] = useState(false);
+  const [recovery, setRecovery] = useState<Recovery>();
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const locked = useRef(false);
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+  const clear = () => {
+    setError("");
+    setMessage("");
+  };
+  function submit<T>(
+    operation: Operation,
+    send: (requestId: string) => Promise<Result<T>>,
+    success: (data: T) => void,
+    targetId?: string,
+  ) {
+    if (locked.current) return;
+    locked.current = true;
+    clear();
+    const requestId = crypto.randomUUID();
+    function finish(result: Result<T>) {
+      if (!active.current) return;
+      locked.current = false;
+      setPending(false);
+      setRecovery(undefined);
+      if (result.ok) {
+        refresh();
+        success(result.data);
+      } else if (denied(result)) deny();
+      else {
+        setError(result.message);
+        if (result.code === "CONFLICT") refresh();
+      }
+    }
+    function pause(message: string, retry = false) {
+      if (!active.current) return;
+      setPending(false);
+      let resumed = false;
+      const once = (fn: () => void) => () => {
+        if (!resumed && active.current) {
+          resumed = true;
+          fn();
+        }
+      };
+      setRecovery({
+        message: message + " 请求号 " + requestId,
+        label: retry ? "重试原请求" : "重新核对",
+        resume: once(retry ? execute : verify),
+        edit: retry
+          ? once(() => {
+              locked.current = false;
+              setRecovery(undefined);
+            })
+          : undefined,
+      });
+    }
+    async function verify() {
+      if (!active.current) return;
+      setPending(true);
+      setRecovery(undefined);
+      try {
+        const result = await lookup({
+          requestId,
+          operation,
+          ...(targetId ? { targetId } : {}),
+        });
+        if (!result.ok) {
+          if (denied(result)) finish(result);
+          else pause(result.message);
+          return;
+        }
+        const receipt = result.data;
+        if (receipt.status === "succeeded" && receipt.result !== undefined)
+          finish({ ok: true, data: receipt.result as T });
+        else if (receipt.status === "not_found")
+          pause("未找到提交记录，可按原内容重试。", true);
+        else pause("请求处理中，请稍后核对。");
+      } catch {
+        pause("暂时无法核对提交结果，请恢复连接后重试。");
+      }
+    }
+    async function execute() {
+      setPending(true);
+      setRecovery(undefined);
+      let result: Result<T>;
+      try {
+        result = await send(requestId);
+      } catch {
+        await verify();
+        return;
+      }
+      finish(result);
+    }
+    void execute();
+  }
+  return {
+    pending,
+    busy: pending || !!recovery,
+    recovery,
+    error,
+    setError,
+    message,
+    setMessage,
+    clear,
+    submit,
+  };
+}
