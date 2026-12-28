@@ -1,3 +1,10 @@
+import {
+  PageHeader,
+  Panel,
+  Toolbar,
+  MetricTray,
+} from "./components/workspace-layout";
+export { PageHeader, Panel, Toolbar };
 import { Badge } from "./components/ui/badge";
 import { Input } from "./components/ui/input";
 import { Button } from "./components/ui/button";
@@ -15,6 +22,7 @@ import { SelectField, Choice } from "./components/select-field";
 import { Modal } from "./Dialogs";
 import { useEffect, useState, type ReactNode } from "react";
 import {
+  type LucideIcon,
   Check,
   Columns3,
   Download,
@@ -169,16 +177,55 @@ export function Find({
     </div>
   );
 }
-export function Stats({ pairs }: { pairs: [string, ReactNode][] }) {
+export function PagePanel({
+  title,
+  actions,
+  children,
+  className,
+  mobile = false,
+}: {
+  title: string;
+  actions?: ReactNode;
+  children: ReactNode;
+  className?: string;
+  mobile?: boolean;
+}) {
+  if (mobile)
+    return <div className={`stack ${className ?? ""}`}>{children}</div>;
   return (
-    <div className="metrics">
-      {pairs.map(([key, v]) => (
-        <div key={key}>
-          <span>{key}</span>
-          <strong>{v}</strong>
-        </div>
-      ))}
+    <>
+      <PageHeader title={title} actions={actions} />
+      <Panel className={`stack ${className ?? ""}`}>{children}</Panel>
+    </>
+  );
+}
+
+type Metric = [label: string, value: ReactNode, icon?: LucideIcon];
+function MetricCard({ metric: [label, value, Icon] }: { metric: Metric }) {
+  return (
+    <div>
+      <span>
+        {Icon && <Icon aria-hidden size={16} />}
+        {label}
+      </span>
+      <strong>{value}</strong>
     </div>
+  );
+}
+export function Stats({
+  pairs,
+  plain = false,
+}: {
+  pairs: Metric[];
+  plain?: boolean;
+}) {
+  const Tray = plain ? "div" : MetricTray;
+  return (
+    <Tray className="metrics">
+      {pairs.map((metric) => (
+        <MetricCard key={metric[0]} metric={metric} />
+      ))}
+    </Tray>
   );
 }
 export function csv(title: string, rows: (string | number)[][]) {
@@ -255,7 +302,7 @@ export function Table<T extends { _id: string }>({
   const output = visible.filter((c) => c[0] !== "操作");
   return (
     <div className="data-grid">
-      <div className="toolbar tools">
+      <Toolbar className="tools">
         {actions}
         <Button
           variant="outline"
@@ -281,7 +328,7 @@ export function Table<T extends { _id: string }>({
           <Columns3 />
           字段配置
         </Button>
-      </div>
+      </Toolbar>
       {show && (
         <Modal title="字段配置" close={() => toggle(false)}>
           <div className="fields">

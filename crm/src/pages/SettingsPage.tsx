@@ -1,3 +1,6 @@
+import { PageHeader, Panel } from "../components/workspace-layout.js";
+import { Input } from "../components/ui/input.js";
+import { NativeSelect } from "../components/ui/native-select.js";
 import React, { useState } from "react";
 import { useMutation, useQuery } from "arcubase/react";
 import { api } from "../../arcubase/_generated/api.js";
@@ -34,23 +37,23 @@ export function SettingsPage({
   if (!canConfig && !canOrg && !canRole) return <DeniedState />;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-lg font-semibold text-slate-900">系统设置与组织权限</h1>
-        <p className="text-xs text-slate-500">
-          配置销售管道、丢单原因、线索开关，只读查看组织架构并分配 CRM 角色
-        </p>
-      </div>
+    <>
+      <PageHeader
+        title="系统设置与组织权限"
+        description="配置销售管道、丢单原因、线索开关，只读查看组织架构并分配 CRM 角色"
+      />
 
       {canConfig && settings && (
-        <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
-          <div className="flex items-center justify-between">
+        <Panel className="space-y-4 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">线索功能开关</h2>
-              <p className="text-xs text-slate-500">关闭后将隐藏线索入口并禁止新建线索，直接从商机开始跟进</p>
+              <h2 className="text-sm font-semibold text-stone-900">线索功能开关</h2>
+              <p className="text-xs text-stone-500">
+                关闭后将隐藏线索入口并禁止新建线索，直接从商机开始跟进
+              </p>
             </div>
             <Button
-              variant={settings.useLeads ? "primary" : "outline"}
+              variant={settings.useLeads ? "default" : "outline"}
               size="sm"
               onClick={async () => {
                 try {
@@ -65,8 +68,8 @@ export function SettingsPage({
             </Button>
           </div>
 
-          <div className="border-t border-slate-100 pt-4">
-            <h3 className="mb-2 text-xs font-semibold text-slate-700">销售阶段</h3>
+          <div className="border-t border-stone-100 pt-4">
+            <h3 className="mb-2 text-xs font-semibold text-stone-700">销售阶段</h3>
             <div className="flex flex-wrap gap-2">
               {settings.stages.map((s) => (
                 <Badge key={s._id}>
@@ -76,8 +79,8 @@ export function SettingsPage({
             </div>
           </div>
 
-          <div className="border-t border-slate-100 pt-4">
-            <h3 className="mb-2 text-xs font-semibold text-slate-700">丢单原因</h3>
+          <div className="border-t border-stone-100 pt-4">
+            <h3 className="mb-2 text-xs font-semibold text-stone-700">丢单原因</h3>
             <div className="mb-3 flex flex-wrap gap-2">
               {settings.lostReasons.map((r) => (
                 <button
@@ -93,8 +96,8 @@ export function SettingsPage({
                   }}
                   className={`rounded-md border px-2.5 py-1 text-xs cursor-pointer ${
                     r.active
-                      ? "border-slate-200 bg-white text-slate-800"
-                      : "border-slate-100 bg-slate-100 text-slate-400 line-through"
+                      ? "border-stone-200 bg-white text-stone-800"
+                      : "border-stone-100 bg-stone-100 text-stone-400 line-through"
                   }`}
                 >
                   {r.name}
@@ -115,8 +118,8 @@ export function SettingsPage({
                 }
               }}
             >
-              <input
-                className="flex-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs"
+              <Input
+                className="flex-1"
                 placeholder="新增丢单原因…"
                 value={newReason}
                 onChange={(e) => setNewReason(e.target.value)}
@@ -126,44 +129,50 @@ export function SettingsPage({
               </Button>
             </form>
           </div>
-        </section>
+        </Panel>
       )}
 
       {canOrg && orgTree && (
-        <section className="rounded-xl border border-slate-200 bg-white p-5">
-          <h2 className="mb-3 text-sm font-semibold text-slate-900">组织架构（只读视图）</h2>
+        <Panel className="p-5">
+          <h2 className="mb-3 text-sm font-semibold text-stone-900">组织架构（只读视图）</h2>
           <div className="grid gap-4 md:grid-cols-2">
             <div>
-              <h3 className="mb-2 text-xs font-medium text-slate-500">部门列表</h3>
+              <h3 className="mb-2 text-xs font-medium text-stone-500">部门列表</h3>
               <div className="space-y-1.5 text-xs">
                 {orgTree.departments.map((d) => (
-                  <div key={d._id} className="flex justify-between rounded-lg bg-slate-50 px-3 py-2">
-                    <span className="font-medium text-slate-800">{d.name}</span>
-                    <span className="text-slate-500">负责人：{d.leaderName ?? "-"}</span>
+                  <div
+                    key={d._id}
+                    className="flex justify-between rounded-lg bg-stone-50 px-3 py-2"
+                  >
+                    <span className="font-medium text-stone-800">{d.name}</span>
+                    <span className="text-stone-500">负责人：{d.leaderName ?? "-"}</span>
                   </div>
                 ))}
               </div>
             </div>
             <div>
-              <h3 className="mb-2 text-xs font-medium text-slate-500">成员列表</h3>
+              <h3 className="mb-2 text-xs font-medium text-stone-500">成员列表</h3>
               <div className="space-y-1.5 text-xs">
                 {orgTree.members.map((m) => (
-                  <div key={m._id} className="flex justify-between rounded-lg bg-slate-50 px-3 py-2">
-                    <span className="font-medium text-slate-800">
+                  <div
+                    key={m._id}
+                    className="flex justify-between rounded-lg bg-stone-50 px-3 py-2"
+                  >
+                    <span className="font-medium text-stone-800">
                       {m.name} {m.status === "departed" ? "（已离职）" : ""}
                     </span>
-                    <span className="text-slate-500">主管：{m.managerName ?? "-"}</span>
+                    <span className="text-stone-500">主管：{m.managerName ?? "-"}</span>
                   </div>
                 ))}
               </div>
             </div>
           </div>
-        </section>
+        </Panel>
       )}
 
       {canRole && roles && orgTree && (
-        <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
-          <h2 className="text-sm font-semibold text-slate-900">角色分配</h2>
+        <Panel className="space-y-4 p-5">
+          <h2 className="text-sm font-semibold text-stone-900">角色分配</h2>
           <form
             className="flex flex-wrap gap-2"
             onSubmit={async (e) => {
@@ -180,8 +189,8 @@ export function SettingsPage({
               }
             }}
           >
-            <select
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs"
+            <NativeSelect
+              size="sm"
               value={selectedMemberId}
               onChange={(e) => setSelectedMemberId(e.target.value)}
               required
@@ -194,9 +203,9 @@ export function SettingsPage({
                     {m.name}
                   </option>
                 ))}
-            </select>
-            <select
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs"
+            </NativeSelect>
+            <NativeSelect
+              size="sm"
               value={selectedRoleId}
               onChange={(e) => setSelectedRoleId(e.target.value)}
               required
@@ -207,31 +216,34 @@ export function SettingsPage({
                   {r.name} ({r.key})
                 </option>
               ))}
-            </select>
-            <Button type="submit" variant="primary" size="sm">
+            </NativeSelect>
+            <Button type="submit" size="sm">
               授予角色
             </Button>
           </form>
 
           <div className="space-y-3">
             {roles.map((r) => (
-              <div key={r._id} className="rounded-lg border border-slate-100 bg-slate-50 p-3 text-xs">
+              <div
+                key={r._id}
+                className="rounded-lg border border-stone-100 bg-stone-50 p-3 text-xs"
+              >
                 <div className="mb-2 flex items-center justify-between">
-                  <span className="font-semibold text-slate-900">
-                    {r.name} <span className="font-mono text-slate-400">({r.key})</span>
+                  <span className="font-semibold text-stone-900">
+                    {r.name} <span className="font-mono text-stone-400">({r.key})</span>
                   </span>
-                  <span className="text-slate-500">{r.permissions.length} 项权限</span>
+                  <span className="text-stone-500">{r.permissions.length} 项权限</span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {r.members.map((m) => (
                     <span
                       key={m.memberId}
-                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5"
+                      className="inline-flex items-center gap-1 rounded-md border border-stone-200 bg-white px-2 py-0.5"
                     >
                       {m.name}
                       <button
                         type="button"
-                        className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                        className="text-stone-400 hover:text-rose-600 cursor-pointer"
                         title="撤销角色"
                         onClick={async () => {
                           try {
@@ -253,26 +265,29 @@ export function SettingsPage({
               </div>
             ))}
           </div>
-        </section>
+        </Panel>
       )}
 
       {canRole && auditLogs && (
-        <section className="rounded-xl border border-slate-200 bg-white p-5">
-          <h2 className="mb-3 text-sm font-semibold text-slate-900">审计日志</h2>
+        <Panel className="p-5">
+          <h2 className="mb-3 text-sm font-semibold text-stone-900">审计日志</h2>
           <div className="space-y-1.5 text-xs">
             {auditLogs.slice(0, 20).map((log) => (
-              <div key={log._id} className="flex items-center justify-between rounded bg-slate-50 px-3 py-1.5">
+              <div
+                key={log._id}
+                className="flex items-center justify-between rounded bg-stone-50 px-3 py-1.5"
+              >
                 <span>
-                  <span className="font-medium text-slate-800">{log.actorNameSnapshot}</span> ·{" "}
-                  <span className="font-mono text-indigo-600">{log.action}</span> ·{" "}
+                  <span className="font-medium text-stone-800">{log.actorNameSnapshot}</span> ·{" "}
+                  <span className="font-mono text-ring">{log.action}</span> ·{" "}
                   {log.afterSummary || log.beforeSummary || log.targetId}
                 </span>
-                <span className="text-slate-400">{formatDateTime(log.createdAt)}</span>
+                <span className="text-stone-400">{formatDateTime(log.createdAt)}</span>
               </div>
             ))}
           </div>
-        </section>
+        </Panel>
       )}
-    </div>
+    </>
   );
 }

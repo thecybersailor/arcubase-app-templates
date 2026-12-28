@@ -16,6 +16,8 @@ import {
 } from "lucide-react";
 import type { Props, Doc, Snapshot } from "./types";
 import {
+  PagePanel,
+  Toolbar,
   Table,
   Modal,
   Find,
@@ -70,31 +72,37 @@ function Sales({ data: d, run, go }: Props) {
     cancelled: "已取消",
   };
   return (
-    <section className="panel stack">
+    <PagePanel
+      title="销售订单"
+      actions={
+        <>
+          {has(d, "sales", "planner") && (
+            <Button
+              variant="default"
+              className="primary"
+              onClick={() => {
+                setLines([initialLine()]);
+                set(true);
+              }}
+            >
+              <Plus />
+              新建销售订单
+            </Button>
+          )}
+          {has(d, "planner") && (
+            <Button variant="outline" onClick={() => go("/production/mrp")}>
+              <Calculator />
+              需求计算
+            </Button>
+          )}
+        </>
+      }
+    >
       <Table
         title="销售订单"
         rows={rows}
         actions={
           <>
-            {has(d, "sales", "planner") && (
-              <Button
-                variant="default"
-                className="primary"
-                onClick={() => {
-                  setLines([initialLine()]);
-                  set(true);
-                }}
-              >
-                <Plus />
-                新建销售订单
-              </Button>
-            )}
-            {has(d, "planner") && (
-              <Button variant="outline" onClick={() => go("/production/mrp")}>
-                <Calculator />
-                需求计算
-              </Button>
-            )}
             <Find value={word} set={search} hint="搜索单号、客户或产品" />
           </>
         }
@@ -235,7 +243,7 @@ function Sales({ data: d, run, go }: Props) {
           </form>
         </Modal>
       )}
-    </section>
+    </PagePanel>
   );
 }
 
@@ -252,7 +260,7 @@ function Purchases({ data: d, run }: Props) {
     cancelled: "已取消",
   };
   return (
-    <section className="panel stack">
+    <PagePanel title="采购订单">
       <Table
         title="采购订单"
         rows={rows}
@@ -320,7 +328,7 @@ function Purchases({ data: d, run }: Props) {
           </form>
         </Modal>
       )}
-    </section>
+    </PagePanel>
   );
 }
 
@@ -476,22 +484,26 @@ function Mrp({ data: d, run, go }: Props) {
     go("/production/plans");
   };
   return (
-    <section className="panel stack">
-      <div className="toolbar apart">
+    <PagePanel
+      title="需求计算"
+      actions={
+        has(d, "planner") && (
+          <Button
+            variant="default"
+            className="primary"
+            onClick={() => {
+              set(true);
+              choose([]);
+            }}
+          >
+            <Calculator />
+            发起需求计算
+          </Button>
+        )
+      }
+    >
+      <Toolbar className="apart">
         <div className="toolbar">
-          {has(d, "planner") && (
-            <Button
-              variant="default"
-              className="primary"
-              onClick={() => {
-                set(true);
-                choose([]);
-              }}
-            >
-              <Calculator />
-              发起需求计算
-            </Button>
-          )}
           {!!runs.length && (
             <SelectField
               aria-label="需求计算记录"
@@ -519,7 +531,7 @@ function Mrp({ data: d, run, go }: Props) {
             </Button>
           </div>
         )}
-      </div>
+      </Toolbar>
       {active && (
         <>
           <div className="toolbar">
@@ -656,7 +668,7 @@ function Mrp({ data: d, run, go }: Props) {
           </div>
         </Modal>
       )}
-    </section>
+    </PagePanel>
   );
 }
 
@@ -683,7 +695,20 @@ function Plans({ data: d, run, go }: Props) {
     approving: "审批中",
   };
   return (
-    <section className="panel stack">
+    <PagePanel
+      title="生产计划"
+      actions={
+        !!chosen.length && (
+          <Button
+            variant="default"
+            className="primary"
+            onClick={() => set(chosen)}
+          >
+            批量审批并下发（{chosen.length}）
+          </Button>
+        )
+      }
+    >
       <div className="tabs">
         {Object.entries(kind).map(([k, t]) => (
           <Button
@@ -707,15 +732,6 @@ function Plans({ data: d, run, go }: Props) {
         select={has(d, "planner") ? choose : undefined}
         actions={
           <>
-            {!!chosen.length && (
-              <Button
-                variant="default"
-                className="primary"
-                onClick={() => set(chosen)}
-              >
-                批量审批并下发（{chosen.length}）
-              </Button>
-            )}
             <SelectField
               aria-label="按计算单筛选"
               value={key}
@@ -859,7 +875,7 @@ function Plans({ data: d, run, go }: Props) {
           </form>
         </Modal>
       )}
-    </section>
+    </PagePanel>
   );
 }
 
@@ -994,8 +1010,8 @@ function Schedule({ data: d, run }: Props) {
     }
   }
   return (
-    <section className="panel stack">
-      <div className="toolbar apart">
+    <PagePanel title="排产">
+      <Toolbar className="apart">
         <div className="toolbar">
           <Button
             variant="outline"
@@ -1049,7 +1065,7 @@ function Schedule({ data: d, run }: Props) {
           <Badge className="badge red">逾期</Badge>
           <Badge className="badge green">已完成</Badge>
         </div>
-      </div>
+      </Toolbar>
       <div className="mes-gantt">
         <div className="timeline">
           <div className="gantt-row gantt-title">
@@ -1311,7 +1327,7 @@ function Schedule({ data: d, run }: Props) {
           </form>
         </Modal>
       )}
-    </section>
+    </PagePanel>
   );
 }
 

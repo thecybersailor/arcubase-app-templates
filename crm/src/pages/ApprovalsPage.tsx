@@ -1,3 +1,4 @@
+import { PageHeader, Panel } from "../components/workspace-layout.js";
 import React, { useState } from "react";
 import { useMutation, useQuery } from "arcubase/react";
 import { Check, Undo2, X } from "lucide-react";
@@ -10,8 +11,8 @@ const PROC_STATUS: Record<string, { label: string; cls: string }> = {
   active: { label: "审批中", cls: "bg-amber-50 text-amber-700 border-amber-200" },
   completed: { label: "已通过", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
   rejected: { label: "已拒绝", cls: "bg-rose-50 text-rose-700 border-rose-200" },
-  returned: { label: "已退回/撤回", cls: "bg-slate-100 text-slate-600 border-slate-200" },
-  closed: { label: "已关闭", cls: "bg-slate-100 text-slate-600 border-slate-200" },
+  returned: { label: "已退回/撤回", cls: "bg-stone-100 text-stone-600 border-stone-200" },
+  closed: { label: "已关闭", cls: "bg-stone-100 text-stone-600 border-stone-200" },
 };
 
 export function ApprovalsPage({
@@ -40,36 +41,33 @@ export function ApprovalsPage({
   const mine = inbox?.myRequests ?? [];
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-lg font-semibold text-slate-900">转移审批</h1>
-        <p className="text-xs text-slate-500">
-          基于 @arcubase-packages/workflow 与直属主管汇报线（organization.getManager）驱动
-        </p>
-      </div>
+    <>
+      <PageHeader title="转移审批" description="查看客户和销售记录的转移申请及审批进度" />
 
       {canDecide && (
-        <section className="space-y-2.5">
-          <h2 className="text-sm font-semibold text-slate-800">待我审批（{pending.length}）</h2>
+        <Panel className="divide-y">
+          <h2 className="px-4 py-3 text-sm font-semibold text-stone-800">
+            待我审批（{pending.length}）
+          </h2>
           {pending.length === 0 ? (
             <EmptyState title="暂无待您审批的转移申请" />
           ) : (
             pending.map((item) => (
               <div
                 key={item.processId}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 text-xs"
+                className="flex flex-wrap items-center justify-between gap-3 p-4 text-xs"
               >
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <Badge>{item.data.targetType === "lead" ? "销售记录" : "客户"}</Badge>
-                    <span className="font-semibold text-slate-900">{item.data.targetName}</span>
+                    <span className="font-semibold text-stone-900">{item.data.targetName}</span>
                   </div>
-                  <p className="text-slate-600">
+                  <p className="text-stone-600">
                     发起人：{item.data.requesterName} · 转移方向：{item.data.fromMemberName} →{" "}
-                    <span className="font-medium text-indigo-600">{item.data.toMemberName}</span>
+                    <span className="font-medium text-ring">{item.data.toMemberName}</span>
                     {item.data.cascadeOpenLeads ? "（含连带进行中商机）" : ""}
                   </p>
-                  <p className="text-slate-500">原因：{item.data.reason}</p>
+                  <p className="text-stone-500">原因：{item.data.reason}</p>
                 </div>
                 <div className="flex gap-2">
                   <Button
@@ -84,7 +82,6 @@ export function ApprovalsPage({
                     拒绝
                   </Button>
                   <Button
-                    variant="primary"
                     size="sm"
                     onClick={async () => {
                       try {
@@ -107,27 +104,29 @@ export function ApprovalsPage({
               </div>
             ))
           )}
-        </section>
+        </Panel>
       )}
 
-      <section className="space-y-2.5">
-        <h2 className="text-sm font-semibold text-slate-800">我发起的申请（{mine.length}）</h2>
+      <Panel className="divide-y">
+        <h2 className="px-4 py-3 text-sm font-semibold text-stone-800">
+          我发起的申请（{mine.length}）
+        </h2>
         {mine.length === 0 ? (
           <EmptyState title="暂无由您发起的转移审批" />
         ) : (
           mine.map((item) => (
             <div
               key={item.processId}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 text-xs"
+              className="flex flex-wrap items-center justify-between gap-3 p-4 text-xs"
             >
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <Badge className={PROC_STATUS[item.status]?.cls}>
                     {PROC_STATUS[item.status]?.label ?? item.status}
                   </Badge>
-                  <span className="font-semibold text-slate-900">{item.data.targetName}</span>
+                  <span className="font-semibold text-stone-900">{item.data.targetName}</span>
                 </div>
-                <p className="text-slate-600">
+                <p className="text-stone-600">
                   {item.data.fromMemberName} → {item.data.toMemberName} · 原因：{item.data.reason}
                 </p>
               </div>
@@ -151,7 +150,7 @@ export function ApprovalsPage({
             </div>
           ))
         )}
-      </section>
+      </Panel>
 
       <Modal
         open={Boolean(rejectTarget)}
@@ -179,7 +178,7 @@ export function ApprovalsPage({
         >
           <textarea
             rows={3}
-            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+            className="w-full rounded-lg border border-stone-200 px-3 py-2 text-sm"
             placeholder="请填写拒绝意见（必填）…"
             value={rejectComment}
             onChange={(e) => setRejectComment(e.target.value)}
@@ -189,12 +188,12 @@ export function ApprovalsPage({
             <Button type="button" variant="outline" onClick={() => setRejectTarget(null)}>
               取消
             </Button>
-            <Button type="submit" variant="danger">
+            <Button type="submit" variant="destructive">
               确认拒绝
             </Button>
           </div>
         </form>
       </Modal>
-    </div>
+    </>
   );
 }

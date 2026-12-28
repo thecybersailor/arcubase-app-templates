@@ -1,0 +1,216 @@
+import { Component, useEffect, useState, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { ServiceProvider } from "@arcubase-packages/auth-react/arcubase";
+import {
+  AuthConfig,
+  Password,
+  Passkey,
+  WeChat,
+  enUS,
+} from "@arcubase-packages/auth-react";
+import {
+  createServiceClient,
+  type ServiceClient,
+} from "@arcubase-packages/auth-service-ts";
+import { ArcubaseReactClient, useArcubaseAuth, useQuery } from "arcubase/react";
+import { getFunctionName } from "arcubase/server";
+import { api } from "../arcubase/_generated/api";
+import { Workspace } from "./Workspace";
+import type { Snapshot } from "./ui";
+import "./index.css";
+
+function Message({ children }: { children: ReactNode }) {
+  return (
+    <main className="gate">
+      <section>
+        <h1>Merchant sign in</h1>
+        {children}
+      </section>
+    </main>
+  );
+}
+
+class Boundary extends Component<{ children: ReactNode; leave?: () => void }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <Message>
+        <p role="alert">
+          Unable to open this store. Check your connection and staff access.
+        </p>
+        <button onClick={() => location.reload()}>Retry</button>{" "}
+        {this.props.leave && (
+          <button onClick={this.props.leave}>Sign out</button>
+        )}
+      </Message>
+    );
+  }
+}
+
+function Live({
+  client,
+  leave,
+}: {
+  client: ArcubaseReactClient;
+  leave: () => void;
+}) {
+  const data = useQuery(api.admin.snapshot, {});
+  if (!data) return <Message>Checking staff access…</Message>;
+  return (
+    <Workspace
+      key={data.role}
+      data={data}
+      run={client.mutation.bind(client)}
+      leave={leave}
+    />
+  );
+}
+function Gate({
+  client,
+  auth,
+}: {
+  client: ArcubaseReactClient;
+  auth: ServiceClient;
+}) {
+  const { isLoading, isAuthenticated } = useArcubaseAuth();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  async function leave() {
+    setBusy(true);
+    try {
+      await auth.signOut();
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (isLoading || busy) return <Message>Checking session…</Message>;
+  if (error && isAuthenticated)
+    return (
+      <Message>
+        Sign out failed.{" "}
+        <button
+          onClick={() => {
+            setError(false);
+            void leave();
+          }}
+        >
+          Retry
+        </button>
+      </Message>
+    );
+  if (!isAuthenticated) {
+    const {
+      VITE_AUTH_PASSWORD: password,
+      VITE_AUTH_PASSKEY: passkey,
+      VITE_AUTH_WECHAT: wechat,
+    } = import.meta.env;
+    if (![password, passkey, wechat].includes("true"))
+      return <Message>Enable a merchant sign-in method.</Message>;
+    return (
+      <Message>
+        <AuthConfig authClient={auth} localization={enUS}>
+          {wechat === "true" && <WeChat />}
+          {passkey === "true" && <Passkey />}
+          {password === "true" && <Password />}
+        </AuthConfig>
+      </Message>
+    );
+  }
+  return (
+    <Boundary leave={leave}>
+      <Live client={client} leave={leave} />
+    </Boundary>
+  );
+}
+
+async function demo(method: string, args: unknown) {
+  const response = await fetch("/__demo", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ method, args }, (_, v) =>
+      typeof v === "bigint" ? { $bigint: v.toString() } : v,
+    ),
+  });
+  const result = JSON.parse(await response.text(), (_, v) =>
+    typeof v?.$bigint === "string" ? BigInt(v.$bigint) : v,
+  );
+  if (!response.ok || result.error)
+    throw Error(result.error || "Demo unavailable");
+  return result.value;
+}
+function Demo() {
+  const [data, setData] = useState<Snapshot>();
+  const [error, setError] = useState("");
+  async function load() {
+    try {
+      setData(await demo("admin.snapshot", {}));
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+  if (error)
+    return (
+      <Message>
+        <p role="alert">{error}</p>
+        <button onClick={() => location.reload()}>Retry</button>
+      </Message>
+    );
+  if (!data) return <Message>Opening local demo…</Message>;
+  return (
+    <Workspace
+      data={data}
+      run={async (ref, args) => {
+        const result = await demo(getFunctionName(ref).replace(":", "."), args);
+        await load();
+        return result;
+      }}
+    />
+  );
+}
+
+function start() {
+  const {
+    VITE_ARCUBASE_URL: url,
+    VITE_AUTH_ISSUER: issuer,
+    VITE_AUTH_CLIENT_ID: clientId,
+  } = import.meta.env;
+  if (import.meta.env.DEV && !url && !issuer && !clientId) return <Demo />;
+  if (!url || !issuer || !clientId)
+    return (
+      <Message>
+        Set VITE_ARCUBASE_URL, VITE_AUTH_ISSUER and VITE_AUTH_CLIENT_ID.
+      </Message>
+    );
+  if (!window.isSecureContext || !navigator.locks || !window.BroadcastChannel)
+    return (
+      <Message>
+        Use HTTPS with a browser supporting Web Locks and BroadcastChannel.
+      </Message>
+    );
+  const auth = createServiceClient({ issuer, clientId });
+  const client = new ArcubaseReactClient(url, { expectAuth: true });
+  return (
+    <ServiceProvider client={client} authClient={auth}>
+      <Gate client={client} auth={auth} />
+    </ServiceProvider>
+  );
+}
+const root = createRoot(document.getElementById("root")!);
+try {
+  root.render(<Boundary>{start()}</Boundary>);
+} catch {
+  root.render(
+    <Message>
+      Check the authentication configuration and browser storage.
+    </Message>,
+  );
+}

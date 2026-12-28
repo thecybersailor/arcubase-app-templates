@@ -11,6 +11,7 @@ import { useKiosk } from "@arcubase-packages/kiosk-react";
 import { ScanLine, CheckCircle, UserRound } from "lucide-react";
 import type { Props, Snapshot } from "./types";
 import {
+  PagePanel,
   byId,
   ops,
   person,
@@ -185,35 +186,40 @@ export function Tasks(p: Props) {
     );
   const rows = list(tab);
   const actions = (s: Operation) => <TaskActions {...p} op={s} />;
+  const filters = (
+    <>
+      <div className="pills">
+        {categories.map((label, i) => (
+          <Button
+            variant="outline"
+            aria-pressed={i === tab}
+            className={i === tab ? "active" : ""}
+            key={label}
+            onClick={() => choose(i)}
+          >
+            {label} {list(i).length}
+          </Button>
+        ))}
+      </div>
+      <Find value={q} set={search} hint="搜索工单、产品或工序" />
+    </>
+  );
+  const scanAction = (
+    <Button variant="default" className="primary" onClick={() => go("/m/scan")}>
+      <ScanLine />
+      扫码报工
+    </Button>
+  );
+  const title = manager ? "分配看板" : "生产任务";
   return (
-    <div className={path === "/m/tasks" ? "stack" : "panel stack"}>
-      <div className="toolbar apart">
-        <h2>{manager ? "分配看板" : "生产任务"}</h2>
-        <Button
-          variant="default"
-          className="primary"
-          onClick={() => go("/m/scan")}
-        >
-          <ScanLine />
-          扫码报工
-        </Button>
-      </div>
-      <div className="toolbar apart">
-        <div className="pills">
-          {categories.map((label, i) => (
-            <Button
-              variant="outline"
-              aria-pressed={i === tab}
-              className={i === tab ? "active" : ""}
-              key={label}
-              onClick={() => choose(i)}
-            >
-              {label} {list(i).length}
-            </Button>
-          ))}
+    <PagePanel title={title} mobile={path === "/m/tasks"} actions={scanAction}>
+      {path === "/m/tasks" && (
+        <div className="toolbar apart">
+          <h2>{title}</h2>
+          {scanAction}
         </div>
-        <Find value={q} set={search} hint="搜索工单、产品或工序" />
-      </div>
+      )}
+      {path === "/m/tasks" && <div className="toolbar apart">{filters}</div>}{" "}
       {path === "/m/tasks" ? (
         <>
           总计 {rows.length} 项{!rows.length && <Empty />}
@@ -261,6 +267,7 @@ export function Tasks(p: Props) {
       ) : (
         <Table
           title="生产任务"
+          actions={filters}
           rows={rows}
           cols={[
             [
@@ -291,7 +298,7 @@ export function Tasks(p: Props) {
           ]}
         />
       )}
-    </div>
+    </PagePanel>
   );
 }
 

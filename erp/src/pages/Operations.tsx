@@ -14,6 +14,7 @@ import { api } from "../../arcubase/_generated/api.js";
 import { useView } from "../lib/useView.js";
 import { useWorkspace } from "../lib/workspace.js";
 import { Badge } from "../components/ui/badge.js";
+import { MetricTray } from "../components/workspace-layout.js";
 import { Button } from "../components/ui/button.js";
 import {
   Pick,
@@ -56,7 +57,7 @@ export function Operations() {
     status: (filter as "等待" | "就绪" | "已完成") || undefined,
   });
   const stats = (
-    <div className="stats">
+    <MetricTray>
       {metrics.map(([name, value, key, Icon], i) => (
         <Button
           key={key}
@@ -74,7 +75,7 @@ export function Operations() {
           </span>
         </Button>
       ))}
-    </div>
+    </MetricTray>
   );
   return (
     <>

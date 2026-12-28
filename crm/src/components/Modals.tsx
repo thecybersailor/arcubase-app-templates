@@ -1,3 +1,6 @@
+import { Input } from "./ui/input.js";
+import { NativeSelect } from "./ui/native-select.js";
+import { Checkbox } from "./ui/checkbox.js";
 import React, { useState } from "react";
 import { useMutation, useQuery } from "arcubase/react";
 import { api } from "../../arcubase/_generated/api.js";
@@ -30,11 +33,7 @@ export function CreateLeadModal({
   const [toPool, setToPool] = useState(false);
 
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={defaultType === "lead" ? "新建线索" : "新建商机"}
-    >
+    <Modal open={open} onClose={onClose} title={defaultType === "lead" ? "新建线索" : "新建商机"}>
       <form
         className="space-y-3 text-sm"
         onSubmit={async (e) => {
@@ -70,9 +69,9 @@ export function CreateLeadModal({
         }}
       >
         <div>
-          <label className="block text-xs font-medium text-slate-700">标题 *</label>
-          <input
-            className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+          <label className="block text-xs font-medium text-stone-700">标题 *</label>
+          <Input
+            className="mt-1"
             placeholder="例：XX公司年度数字化采购项目"
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -81,28 +80,24 @@ export function CreateLeadModal({
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-medium text-slate-700">预计金额（元）</label>
-            <input
+            <label className="block text-xs font-medium text-stone-700">预计金额（元）</label>
+            <Input
               type="number"
               min={0}
-              className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              className="mt-1"
               value={expectedAmount}
               onChange={(e) => setExpectedAmount(e.target.value)}
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700">来源</label>
-            <input
-              className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-              value={source}
-              onChange={(e) => setSource(e.target.value)}
-            />
+            <label className="block text-xs font-medium text-stone-700">来源</label>
+            <Input className="mt-1" value={source} onChange={(e) => setSource(e.target.value)} />
           </div>
         </div>
         <div>
-          <label className="block text-xs font-medium text-slate-700">关联已有客户（可选）</label>
-          <select
-            className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+          <label className="block text-xs font-medium text-stone-700">关联已有客户（可选）</label>
+          <NativeSelect
+            className="mt-1"
             value={customerId}
             onChange={(e) => setCustomerId(e.target.value)}
           >
@@ -112,21 +107,21 @@ export function CreateLeadModal({
                 {c.name}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-medium text-slate-700">公司名称</label>
-            <input
-              className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+            <label className="block text-xs font-medium text-stone-700">公司名称</label>
+            <Input
+              className="mt-1"
               value={companyName}
               onChange={(e) => setCompanyName(e.target.value)}
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700">联系人</label>
-            <input
-              className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+            <label className="block text-xs font-medium text-stone-700">联系人</label>
+            <Input
+              className="mt-1"
               value={contactName}
               onChange={(e) => setContactName(e.target.value)}
             />
@@ -134,38 +129,32 @@ export function CreateLeadModal({
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-medium text-slate-700">联系电话</label>
-            <input
-              className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+            <label className="block text-xs font-medium text-stone-700">联系电话</label>
+            <Input
+              className="mt-1"
               value={contactPhone}
               onChange={(e) => setContactPhone(e.target.value)}
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700">标签（逗号分隔）</label>
-            <input
-              className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+            <label className="block text-xs font-medium text-stone-700">标签（逗号分隔）</label>
+            <Input
+              className="mt-1"
               placeholder="重点项目, 华东"
               value={tagsRaw}
               onChange={(e) => setTagsRaw(e.target.value)}
             />
           </div>
         </div>
-        <label className="flex items-center gap-2 text-xs text-slate-600">
-          <input
-            type="checkbox"
-            checked={toPool}
-            onChange={(e) => setToPool(e.target.checked)}
-          />
+        <label className="flex items-center gap-2 text-xs text-stone-600">
+          <Checkbox checked={toPool} onCheckedChange={(checked) => setToPool(checked === true)} />
           放入公海（不指定负责人）
         </label>
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" onClick={onClose}>
             取消
           </Button>
-          <Button type="submit" variant="primary">
-            确认创建
-          </Button>
+          <Button type="submit">确认创建</Button>
         </div>
       </form>
     </Modal>
@@ -198,7 +187,8 @@ export function ConvertLeadModal({
             await convert({
               leadId,
               customerMode: mode,
-              customerId: mode === "link" && customerId ? (customerId as Id<"customers">) : undefined,
+              customerId:
+                mode === "link" && customerId ? (customerId as Id<"customers">) : undefined,
               newCustomerName: mode === "create" && newCustomerName ? newCustomerName : undefined,
             });
             onNotify("success", "线索已成功转化为商机");
@@ -217,26 +207,21 @@ export function ConvertLeadModal({
             ] as const
           ).map(([val, label]) => (
             <label key={val} className="flex items-center gap-2">
-              <input
-                type="radio"
-                checked={mode === val}
-                onChange={() => setMode(val)}
-              />
+              <input type="radio" checked={mode === val} onChange={() => setMode(val)} />
               <span>{label}</span>
             </label>
           ))}
         </div>
         {mode === "create" && (
-          <input
-            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+          <Input
             placeholder="新客户名称（留空则沿用线索公司名）"
             value={newCustomerName}
             onChange={(e) => setNewCustomerName(e.target.value)}
           />
         )}
         {mode === "link" && (
-          <select
-            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+          <NativeSelect
+            size="sm"
             value={customerId}
             onChange={(e) => setCustomerId(e.target.value)}
             required
@@ -247,15 +232,13 @@ export function ConvertLeadModal({
                 {c.name}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         )}
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" onClick={onClose}>
             取消
           </Button>
-          <Button type="submit" variant="primary">
-            确认转化
-          </Button>
+          <Button type="submit">确认转化</Button>
         </div>
       </form>
     </Modal>
@@ -301,9 +284,9 @@ export function MarkLostModal({
         }}
       >
         <div>
-          <label className="block text-xs font-medium text-slate-700">丢单原因 *</label>
-          <select
-            className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+          <label className="block text-xs font-medium text-stone-700">丢单原因 *</label>
+          <NativeSelect
+            className="mt-1"
             value={reasonId}
             onChange={(e) => setReasonId(e.target.value)}
             required
@@ -314,13 +297,13 @@ export function MarkLostModal({
                 {r.name}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
         <div>
-          <label className="block text-xs font-medium text-slate-700">补充说明</label>
+          <label className="block text-xs font-medium text-stone-700">补充说明</label>
           <textarea
             rows={3}
-            className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+            className="mt-1 w-full rounded-lg border border-stone-200 px-3 py-2 text-sm"
             placeholder="可选，记录竞品或复盘原因…"
             value={feedback}
             onChange={(e) => setFeedback(e.target.value)}
@@ -330,7 +313,7 @@ export function MarkLostModal({
           <Button type="button" variant="outline" onClick={onClose}>
             取消
           </Button>
-          <Button type="submit" variant="danger">
+          <Button type="submit" variant="destructive">
             确认丢单
           </Button>
         </div>
@@ -400,13 +383,13 @@ export function TransferModal({
             }
           }}
         >
-          <p className="text-xs text-slate-500">
-            转移对象：<span className="font-medium text-slate-800">{target.targetName}</span>
+          <p className="text-xs text-stone-500">
+            转移对象：<span className="font-medium text-stone-800">{target.targetName}</span>
           </p>
           <div>
-            <label className="block text-xs font-medium text-slate-700">接收负责人 *</label>
-            <select
-              className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+            <label className="block text-xs font-medium text-stone-700">接收负责人 *</label>
+            <NativeSelect
+              className="mt-1"
               value={toMemberId}
               onChange={(e) => setToMemberId(e.target.value)}
               required
@@ -417,13 +400,13 @@ export function TransferModal({
                   {m.name}（{m.departmentName}）
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700">转移原因 *</label>
+            <label className="block text-xs font-medium text-stone-700">转移原因 *</label>
             <textarea
               rows={3}
-              className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              className="mt-1 w-full rounded-lg border border-stone-200 px-3 py-2 text-sm"
               placeholder="说明区域调整或交接背景…"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
@@ -431,11 +414,10 @@ export function TransferModal({
             />
           </div>
           {target.targetType === "customer" && (
-            <label className="flex items-center gap-2 text-xs text-slate-600">
-              <input
-                type="checkbox"
+            <label className="flex items-center gap-2 text-xs text-stone-600">
+              <Checkbox
                 checked={cascade}
-                onChange={(e) => setCascade(e.target.checked)}
+                onCheckedChange={(checked) => setCascade(checked === true)}
               />
               连带转移该客户下当前负责人名下所有进行中商机
             </label>
@@ -444,9 +426,7 @@ export function TransferModal({
             <Button type="button" variant="outline" onClick={onClose}>
               取消
             </Button>
-            <Button type="submit" variant="primary">
-              {target.mode === "direct" ? "确认转移" : "提交审批"}
-            </Button>
+            <Button type="submit">{target.mode === "direct" ? "确认转移" : "提交审批"}</Button>
           </div>
         </form>
       )}
@@ -504,54 +484,45 @@ export function CreateCustomerModal({
         }}
       >
         <div>
-          <label className="block text-xs font-medium text-slate-700">客户名称 *</label>
-          <input
-            className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-          />
+          <label className="block text-xs font-medium text-stone-700">客户名称 *</label>
+          <Input className="mt-1" value={name} onChange={(e) => setName(e.target.value)} required />
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-medium text-slate-700">所属行业</label>
-            <input
-              className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+            <label className="block text-xs font-medium text-stone-700">所属行业</label>
+            <Input
+              className="mt-1"
               value={industry}
               onChange={(e) => setIndustry(e.target.value)}
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700">公司电话</label>
-            <input
-              className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-            />
+            <label className="block text-xs font-medium text-stone-700">公司电话</label>
+            <Input className="mt-1" value={phone} onChange={(e) => setPhone(e.target.value)} />
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-medium text-slate-700">主联系人姓名</label>
-            <input
-              className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+            <label className="block text-xs font-medium text-stone-700">主联系人姓名</label>
+            <Input
+              className="mt-1"
               value={contactName}
               onChange={(e) => setContactName(e.target.value)}
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700">主联系人电话</label>
-            <input
-              className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+            <label className="block text-xs font-medium text-stone-700">主联系人电话</label>
+            <Input
+              className="mt-1"
               value={contactPhone}
               onChange={(e) => setContactPhone(e.target.value)}
             />
           </div>
         </div>
         <div>
-          <label className="block text-xs font-medium text-slate-700">标签（逗号分隔）</label>
-          <input
-            className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+          <label className="block text-xs font-medium text-stone-700">标签（逗号分隔）</label>
+          <Input
+            className="mt-1"
             placeholder="KA大客户, 制造业"
             value={tagsRaw}
             onChange={(e) => setTagsRaw(e.target.value)}
@@ -561,9 +532,7 @@ export function CreateCustomerModal({
           <Button type="button" variant="outline" onClick={onClose}>
             取消
           </Button>
-          <Button type="submit" variant="primary">
-            确认创建
-          </Button>
+          <Button type="submit">确认创建</Button>
         </div>
       </form>
     </Modal>

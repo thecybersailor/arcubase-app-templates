@@ -22,6 +22,8 @@ import {
 import RouteEditor, { type Step } from "./RouteEditor";
 import type { Props, Doc } from "./types";
 import {
+  PagePanel,
+  PageHeader,
   byId,
   ops,
   person,
@@ -287,29 +289,31 @@ function Detail(p: Props & { o: Order; mobile: boolean }) {
   const actions = (s: Operation) => <TaskActions {...p} op={s} />;
   return (
     <div className="stack">
-      <div className="panel stack">
-        <div className="toolbar apart">
-          <div className="toolbar">
-            {!mobile && (
+      {!mobile && (
+        <PageHeader
+          title="工单详情"
+          actions={
+            <>
               <Button
                 variant="outline"
-                className="icon-btn"
-                aria-label="返回工单"
                 onClick={() => go("/production/work-orders")}
               >
                 <ArrowLeft />
+                返回工单
               </Button>
-            )}
-            <h2>{o.no}</h2>
-            <Status value={o.status} />
-            {o.urgent && <Badge className="badge red">加急</Badge>}
-          </div>
-          {!mobile && (
-            <Button variant="outline" onClick={() => go("/print/" + o._id)}>
-              <Printer />
-              打印流转卡
-            </Button>
-          )}
+              <Button variant="outline" onClick={() => go("/print/" + o._id)}>
+                <Printer />
+                打印流转卡
+              </Button>
+            </>
+          }
+        />
+      )}
+      <div className="panel stack">
+        <div className="toolbar">
+          <h2>{o.no}</h2>
+          <Status value={o.status} />
+          {o.urgent && <Badge className="badge red">加急</Badge>}
         </div>
         <div className="order-info">
           <div>
@@ -554,21 +558,60 @@ export default function Orders(p: Props) {
     </Button>
   );
   const planner = has(d, "planner");
+  const filters = (
+    <>
+      <div className="pills">
+        {["", "notStarted", "running", "finished", "cancelled"].map((st) => (
+          <Button
+            variant="outline"
+            aria-pressed={st === status}
+            key={st}
+            className={st === status ? "active" : ""}
+            onClick={() => {
+              setStatus(st);
+              select([]);
+            }}
+          >
+            {labels[st] ?? "全部"}{" "}
+            <b>{all.filter((o) => !st || o.status === st).length}</b>
+          </Button>
+        ))}
+      </div>
+      <div className="toolbar">
+        <Find
+          value={q}
+          set={(v) => {
+            search(v);
+            select([]);
+          }}
+        />
+        <Button
+          variant="outline"
+          className={over ? "primary" : ""}
+          onClick={() => {
+            filter(!over);
+            select([]);
+          }}
+        >
+          <Filter />
+          逾期
+        </Button>
+        <SelectField
+          aria-label="排序"
+          value={sort}
+          onValueChange={(next) => setSort(next)}
+        >
+          {["最新创建", "优先级", "计划结束时间"].map((x) => (
+            <Choice key={x} value={x}>
+              {x}
+            </Choice>
+          ))}
+        </SelectField>
+      </div>
+    </>
+  );
   const toolbar = (
     <>
-      {planner && (
-        <>
-          <Button
-            variant="default"
-            className="primary"
-            onClick={() => setCreating(true)}
-          >
-            <Plus />
-            创建工单
-          </Button>
-          <ImportOrders {...p} />
-        </>
-      )}
       {!!selected.length && (
         <>
           <Button
@@ -613,7 +656,26 @@ export default function Orders(p: Props) {
     </>
   );
   return (
-    <div className={mobile ? "mobile-orders stack" : "panel stack order-list"}>
+    <PagePanel
+      mobile={mobile}
+      className={mobile ? "mobile-orders" : "order-list"}
+      title="工单"
+      actions={
+        planner && (
+          <>
+            <Button
+              variant="default"
+              className="primary"
+              onClick={() => setCreating(true)}
+            >
+              <Plus />
+              创建工单
+            </Button>
+            <ImportOrders {...p} />
+          </>
+        )
+      }
+    >
       {creating && <Create {...p} close={() => setCreating(false)} />}
       {!mobile && (
         <div className="tabs">
@@ -634,56 +696,7 @@ export default function Orders(p: Props) {
           ))}
         </div>
       )}
-      <div className="toolbar apart">
-        <div className="pills">
-          {["", "notStarted", "running", "finished", "cancelled"].map((st) => (
-            <Button
-              variant="outline"
-              aria-pressed={st === status}
-              key={st}
-              className={st === status ? "active" : ""}
-              onClick={() => {
-                setStatus(st);
-                select([]);
-              }}
-            >
-              {labels[st] ?? "全部"}{" "}
-              <b>{all.filter((o) => !st || o.status === st).length}</b>
-            </Button>
-          ))}
-        </div>
-        <div className="toolbar">
-          <Find
-            value={q}
-            set={(v) => {
-              search(v);
-              select([]);
-            }}
-          />
-          <Button
-            variant="outline"
-            className={over ? "primary" : ""}
-            onClick={() => {
-              filter(!over);
-              select([]);
-            }}
-          >
-            <Filter />
-            逾期
-          </Button>
-          <SelectField
-            aria-label="排序"
-            value={sort}
-            onValueChange={(next) => setSort(next)}
-          >
-            {["最新创建", "优先级", "计划结束时间"].map((x) => (
-              <Choice key={x} value={x}>
-                {x}
-              </Choice>
-            ))}
-          </SelectField>
-        </div>
-      </div>
+      {mobile && <div className="toolbar apart">{filters}</div>}
       {mobile ? (
         <>
           {!rows.length && <Empty />}
@@ -710,7 +723,12 @@ export default function Orders(p: Props) {
           rows={rows}
           chosen={selected}
           select={select}
-          actions={toolbar}
+          actions={
+            <>
+              {filters}
+              {toolbar}
+            </>
+          }
           cols={[
             ["工单编号", code, (o) => o.no],
             [
@@ -774,6 +792,6 @@ export default function Orders(p: Props) {
           ]}
         />
       )}
-    </div>
+    </PagePanel>
   );
 }

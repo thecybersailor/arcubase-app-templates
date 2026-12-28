@@ -1,3 +1,5 @@
+import { PageHeader, Panel, Toolbar } from "../components/workspace-layout.js";
+import { Checkbox } from "../components/ui/checkbox.js";
 import React, { useState } from "react";
 import { useMutation, useQuery } from "arcubase/react";
 import { CheckCircle2 } from "lucide-react";
@@ -30,72 +32,70 @@ export function ActivitiesPage({
   const list = activities ?? [];
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-lg font-semibold text-slate-900">我的待办</h1>
-          <p className="text-xs text-slate-500">完成跟进后将自动写入关联对象的时间线</p>
-        </div>
-        <label className="flex items-center gap-2 text-xs text-slate-600">
-          <input
-            type="checkbox"
-            checked={onlyPending}
-            onChange={(e) => setOnlyPending(e.target.checked)}
-          />
-          仅看未完成
-        </label>
-      </div>
+    <>
+      <PageHeader title="我的待办" description="完成跟进后将自动写入关联对象的时间线" />
+      <Panel>
+        <Toolbar>
+          <label className="flex items-center gap-2 text-xs text-stone-600">
+            <Checkbox
+              checked={onlyPending}
+              onCheckedChange={(checked) => setOnlyPending(checked === true)}
+            />
+            仅看未完成
+          </label>
+        </Toolbar>
 
-      {list.length === 0 ? (
-        <EmptyState title="暂无跟进活动" />
-      ) : (
-        <div className="space-y-2">
-          {list.map((a) => (
-            <div
-              key={a._id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs"
-            >
-              <div>
-                <div className="flex items-center gap-2">
-                  <Badge>{ACTIVITY_TYPE_LABELS[a.type] ?? a.type}</Badge>
-                  <span className="font-semibold text-slate-900">{a.summary}</span>
+        {list.length === 0 ? (
+          <EmptyState title="暂无跟进活动" />
+        ) : (
+          <div className="divide-y">
+            {list.map((a) => (
+              <div
+                key={a._id}
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Badge>{ACTIVITY_TYPE_LABELS[a.type] ?? a.type}</Badge>
+                    <span className="font-semibold text-stone-900">{a.summary}</span>
+                  </div>
+                  <p className="mt-1 text-stone-500">
+                    关联：
+                    <button
+                      type="button"
+                      className="font-medium text-ring hover:underline cursor-pointer"
+                      onClick={() =>
+                        a.targetType === "lead"
+                          ? onOpenLead(a.targetId as Id<"leads">)
+                          : onOpenCustomer(a.targetId as Id<"customers">)
+                      }
+                    >
+                      {a.targetName}
+                    </button>
+                    {" · "}截止 {a.dueDate} · 执行人 {a.assigneeName}
+                  </p>
                 </div>
-                <p className="mt-1 text-slate-500">
-                  关联：
-                  <button
-                    type="button"
-                    className="font-medium text-indigo-600 hover:underline cursor-pointer"
-                    onClick={() =>
-                      a.targetType === "lead"
-                        ? onOpenLead(a.targetId as Id<"leads">)
-                        : onOpenCustomer(a.targetId as Id<"customers">)
-                    }
+                {a.doneAt ? (
+                  <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200">
+                    已完成
+                  </Badge>
+                ) : (
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setCompletingId(a._id);
+                      setFeedback("");
+                    }}
                   >
-                    {a.targetName}
-                  </button>
-                  {" · "}截止 {a.dueDate} · 执行人 {a.assigneeName}
-                </p>
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    完成跟进
+                  </Button>
+                )}
               </div>
-              {a.doneAt ? (
-                <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200">已完成</Badge>
-              ) : (
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => {
-                    setCompletingId(a._id);
-                    setFeedback("");
-                  }}
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  完成跟进
-                </Button>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-
+            ))}
+          </div>
+        )}
+      </Panel>
       <Modal
         open={Boolean(completingId)}
         onClose={() => setCompletingId(null)}
@@ -117,7 +117,7 @@ export function ActivitiesPage({
         >
           <textarea
             rows={3}
-            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+            className="w-full rounded-lg border border-stone-200 px-3 py-2 text-sm"
             placeholder="记录跟进结果与下一步计划（可选）…"
             value={feedback}
             onChange={(e) => setFeedback(e.target.value)}
@@ -126,12 +126,10 @@ export function ActivitiesPage({
             <Button type="button" variant="outline" onClick={() => setCompletingId(null)}>
               取消
             </Button>
-            <Button type="submit" variant="primary">
-              确认完成
-            </Button>
+            <Button type="submit">确认完成</Button>
           </div>
         </form>
       </Modal>
-    </div>
+    </>
   );
 }

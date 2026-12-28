@@ -1,6 +1,5 @@
-import { type CSSProperties, useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import type { ActiveSession } from "./components/AuthGate.js";
-import { SidebarProvider } from "./components/ui/sidebar.js";
 import { Workspace } from "./components/Workspace.js";
 
 export type AppProps = {
@@ -25,9 +24,5 @@ export default function App(props: AppProps) {
     }
   }, [identity, initial]);
   if (initial !== identity) return null;
-  return (
-    <SidebarProvider style={{ "--sidebar-width": "224px" } as CSSProperties}>
-      <Workspace key={identity} {...props} />
-    </SidebarProvider>
-  );
+  return <Workspace key={identity} {...props} />;
 }

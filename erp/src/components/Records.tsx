@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Plus,
 } from "lucide-react";
+import { PageHeader, Panel as ListPanel, Toolbar } from "./workspace-layout.js";
 import { Button } from "./ui/button.js";
 import {
   Table,
@@ -370,127 +371,131 @@ export function Records<T>({
   }, [data, id, creating]);
   return (
     <>
-      <div className="between gap-2">
-        <h1 tabIndex={-1}>{titles[page]}</h1>
-        {make && (
-          <Button onClick={create}>
-            <Plus />
-            {make}
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title={titles[page]}
+        actions={
+          make && (
+            <Button onClick={create}>
+              <Plus />
+              {make}
+            </Button>
+          )
+        }
+      />
       {stats}
-      <div className="tools">
-        <div className="relative w-full sm:w-80">
-          <Search className="absolute top-2.5 left-3 size-4 text-muted-foreground" />
-          <Input
-            className="pl-9"
-            aria-label="搜索"
-            placeholder={placeholder || "搜索商品、SKU 或追踪号"}
-            value={q}
-            onChange={(e) => set({ q: e.target.value })}
+      <ListPanel className="records" role="region" aria-label={titles[page]}>
+        <Toolbar className="tools">
+          <div className="relative w-full sm:w-72">
+            <Search className="pointer-events-none absolute top-1/2 -translate-y-1/2 left-3 size-4 text-muted-foreground" />
+            <Input
+              className="pl-9"
+              aria-label="搜索"
+              placeholder={placeholder || "搜索商品、SKU 或追踪号"}
+              value={q}
+              onChange={(e) => set({ q: e.target.value })}
+            />
+          </div>
+          {more}
+          <Pick
+            label="筛选"
+            v={filter}
+            list={[{ value: "", label: all }, ...options]}
+            set={(filter) => set({ filter })}
           />
-        </div>
-        {more}
-        <Pick
-          label="筛选"
-          v={filter}
-          list={[{ value: "", label: all }, ...options]}
-          set={(filter) => set({ filter })}
-        />
-        {filtered && (
-          <Button variant="ghost" size="sm" onClick={clear}>
-            清空筛选
-          </Button>
-        )}
-      </div>
-      {!id && !creating && !dialog && <Feedback />}
-      {!data ? (
-        <Loading state={state} />
-      ) : (
-        <div
-          ref={table}
-          className={"data " + page}
-          onClickCapture={() => {
-            if (detail)
-              position.current = {
-                top: window.scrollY,
-                left:
-                  table.current?.querySelector<HTMLElement>(
-                    "[data-slot=table-container]",
-                  )?.scrollLeft ?? 0,
-              };
-          }}
-        >
-          <Table>
-            <TableHeader>
-              <TableRow>
-                {columns.map((h, i) => (
-                  <TableHead key={i}>{h}</TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.rows.map((row) => {
-                const key = rowKey(row);
-                const values = cells(row);
-                if (detail) {
-                  values[0] = (
-                    <Link path={"/" + page + "/" + key}>{values[0]}</Link>
-                  );
-                  values.push(
-                    <ChevronRight
-                      size={15}
-                      className="text-muted-foreground"
-                    />,
-                  );
-                }
-                return (
-                  <TableRow
-                    key={key}
-                    className={detail ? "cursor-pointer" : ""}
-                    onClick={(e) => {
-                      if (
-                        detail &&
-                        !request.busy &&
-                        !(e.target as HTMLElement).closest("a")
-                      )
-                        e.currentTarget.querySelector("a")?.click();
-                    }}
-                  >
-                    {values.map((v, j) => (
-                      <TableCell key={j} data-title={columns[j]}>
-                        {v}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-          {!data.rows.length && (
-            <Empty>
-              <PackageOpen />
-              <EmptyHeader>
-                <EmptyTitle>
-                  {filtered ? "没有匹配的记录" : "暂无记录"}
-                </EmptyTitle>
-                <EmptyDescription>
-                  {filtered
-                    ? "请调整关键词或筛选条件。"
-                    : "有新记录后将显示在这里。"}
-                </EmptyDescription>
-              </EmptyHeader>
-              {filtered && (
-                <Button variant="outline" onClick={clear}>
-                  清空筛选
-                </Button>
-              )}
-            </Empty>
+          {filtered && (
+            <Button variant="ghost" size="sm" onClick={clear}>
+              清空筛选
+            </Button>
           )}
-          <div className="foot">共 {data.total} 条记录</div>
-        </div>
-      )}
+        </Toolbar>
+        {!id && !creating && !dialog && <Feedback />}
+        {!data ? (
+          <Loading state={state} />
+        ) : (
+          <div
+            ref={table}
+            className={"data " + page}
+            onClickCapture={() => {
+              if (detail)
+                position.current = {
+                  top: window.scrollY,
+                  left:
+                    table.current?.querySelector<HTMLElement>(
+                      "[data-slot=table-container]",
+                    )?.scrollLeft ?? 0,
+                };
+            }}
+          >
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  {columns.map((h, i) => (
+                    <TableHead key={i}>{h}</TableHead>
+                  ))}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.rows.map((row) => {
+                  const key = rowKey(row);
+                  const values = cells(row);
+                  if (detail) {
+                    values[0] = (
+                      <Link path={"/" + page + "/" + key}>{values[0]}</Link>
+                    );
+                    values.push(
+                      <ChevronRight
+                        size={15}
+                        className="text-muted-foreground"
+                      />,
+                    );
+                  }
+                  return (
+                    <TableRow
+                      key={key}
+                      className={detail ? "cursor-pointer" : ""}
+                      onClick={(e) => {
+                        if (
+                          detail &&
+                          !request.busy &&
+                          !(e.target as HTMLElement).closest("a")
+                        )
+                          e.currentTarget.querySelector("a")?.click();
+                      }}
+                    >
+                      {values.map((v, j) => (
+                        <TableCell key={j} data-title={columns[j]}>
+                          {v}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+            {!data.rows.length && (
+              <Empty>
+                <PackageOpen />
+                <EmptyHeader>
+                  <EmptyTitle>
+                    {filtered ? "没有匹配的记录" : "暂无记录"}
+                  </EmptyTitle>
+                  <EmptyDescription>
+                    {filtered
+                      ? "请调整关键词或筛选条件。"
+                      : "有新记录后将显示在这里。"}
+                  </EmptyDescription>
+                </EmptyHeader>
+                {filtered && (
+                  <Button variant="outline" onClick={clear}>
+                    清空筛选
+                  </Button>
+                )}
+              </Empty>
+            )}
+            <div className="foot">共 {data.total} 条记录</div>
+          </div>
+        )}
+      </ListPanel>
     </>
   );
 }

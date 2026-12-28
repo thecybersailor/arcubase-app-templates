@@ -5,11 +5,25 @@ import { DateField } from "./components/date-field";
 import { Progress } from "./components/ui/progress";
 import { useAsk } from "./Dialogs";
 import { useState } from "react";
-import { Maximize2, RefreshCw, Plus, ScanLine, ArrowRight } from "lucide-react";
+import {
+  Factory,
+  ClockAlert,
+  ClipboardCheck,
+  Warehouse,
+  PackageSearch,
+  Maximize2,
+  RefreshCw,
+  Plus,
+  ScanLine,
+  ArrowRight,
+} from "lucide-react";
 import { add, sum, cmp, sub, max } from "../arcubase/lib/decimal";
 import { machineUtilization } from "../arcubase/lib/utilization";
 import type { Props } from "./types";
 import {
+  PagePanel,
+  PageHeader,
+  Toolbar,
   byId,
   ops,
   day,
@@ -21,6 +35,7 @@ import {
   labels,
   Table,
   Stats,
+  Panel,
   Status,
   Ring,
   Find,
@@ -144,7 +159,7 @@ export function ReportLogs({ data: d, logs, run }: Props & { logs: Log[] }) {
   );
 }
 
-export function Reports(p: Props) {
+export function Reports(p: Props & { title: string }) {
   const { data: d, path, go } = p;
   const [who, setWho] = useState(""),
     [start, from] = useState(""),
@@ -178,8 +193,9 @@ export function Reports(p: Props) {
   const logs = filtered.filter(active),
     paid = logs.filter((l) => l.approval !== "rejected");
   const orderOnly = path === "/reports/production" || path === "/reports/wip";
+  const FilterBar = mine ? "div" : Toolbar;
   const controls = (
-    <div className="toolbar filters">
+    <FilterBar className="toolbar filters">
       {!mine && (
         <>
           <Find
@@ -253,7 +269,7 @@ export function Reports(p: Props) {
           {byId(d.workOrderOperations, process)?.processName} ×
         </Button>
       )}
-    </div>
+    </FilterBar>
   );
   if (mine)
     return (
@@ -261,6 +277,7 @@ export function Reports(p: Props) {
         <h2>{d.me.name} · 报工列表</h2>
         {controls}
         <Stats
+          plain
           pairs={[
             [
               "计件工资（元）",
@@ -347,14 +364,6 @@ export function Reports(p: Props) {
     if (path.startsWith("/production/reports"))
       return (
         <>
-          <Button
-            variant="outline"
-            className="primary fit"
-            onClick={() => go("/m/scan")}
-          >
-            <ScanLine />
-            扫码报工
-          </Button>
           <ReportLogs {...p} logs={filtered} />
         </>
       );
@@ -550,14 +559,33 @@ export function Reports(p: Props) {
     );
   }
   return (
-    <div className="panel stack">
+    <PagePanel
+      title={p.title}
+      actions={
+        path.startsWith("/production/reports") && (
+          <Button
+            variant="outline"
+            className="primary fit"
+            onClick={() => go("/m/scan")}
+          >
+            <ScanLine />
+            扫码报工
+          </Button>
+        )
+      }
+    >
       {controls}
       {body()}
-    </div>
+    </PagePanel>
   );
 }
 
-export function Inventory({ path, data: d, go }: Props) {
+export function Inventory({
+  path,
+  data: d,
+  go,
+  title,
+}: Props & { title: string }) {
   const [show, inspect] = useState(""),
     [warehouseId, warehouse] = useState(""),
     [kind, choose] = useState(""),
@@ -610,7 +638,21 @@ export function Inventory({ path, data: d, go }: Props) {
     )
     .sort((a, b) => b.occurredAt - a.occurredAt);
   return (
-    <div className="panel stack">
+    <PagePanel
+      title={title}
+      actions={
+        has(d, "warehouse") && (
+          <Button
+            variant="default"
+            className="primary"
+            onClick={() => go("/inventory/post")}
+          >
+            <Plus />
+            库存过账
+          </Button>
+        )
+      }
+    >
       {selected && (
         <Modal
           title={selected.item.name + " · 库存详情"}
@@ -658,7 +700,7 @@ export function Inventory({ path, data: d, go }: Props) {
           ))}
         </div>
       )}
-      <div className="toolbar apart">
+      <Toolbar className="apart">
         {itemId && (
           <Button
             variant="outline"
@@ -685,17 +727,7 @@ export function Inventory({ path, data: d, go }: Props) {
             />
           </Label>
         )}
-        {has(d, "warehouse") && (
-          <Button
-            variant="default"
-            className="primary"
-            onClick={() => go("/inventory/post")}
-          >
-            <Plus />
-            库存过账
-          </Button>
-        )}
-      </div>
+      </Toolbar>
       {ledger ? (
         <Table
           title="库存收发明细"
@@ -805,7 +837,7 @@ export function Inventory({ path, data: d, go }: Props) {
           ]}
         />
       )}
-    </div>
+    </PagePanel>
   );
 }
 export function Board(p: Props) {
@@ -849,6 +881,7 @@ export function Board(p: Props) {
             使用率按当日累计报工时长除以 24 小时计算，跨天工时按北京时间拆分。
           </p>
           <Stats
+            plain
             pairs={[
               ["机台总数", machines.length],
               ["当日在用机台", machines.filter((m) => m.count).length],
@@ -883,16 +916,25 @@ export function Overview({ data: d, path, go }: Props) {
   const rows = d.workOrders
     .filter((o) => o.status === "running" || o.status === "notStarted")
     .sort((a, b) => b.priority - a.priority);
+  const home = path === "/";
+  const ProgressPanel = home ? Panel : "div";
   return (
     <>
+      {home && <PageHeader title="工作台" />}
       <Stats
+        plain={!home}
         pairs={[
-          ["执行中", rows.filter((o) => o.status === "running").length],
-          ["已逾期", rows.filter(late).length],
+          [
+            "执行中",
+            rows.filter((o) => o.status === "running").length,
+            home ? Factory : undefined,
+          ],
+          ["已逾期", rows.filter(late).length, home ? ClockAlert : undefined],
           [
             "待审批报工",
             d.reportLogs.filter((r) => active(r) && r.approval === "pending")
               .length,
+            home ? ClipboardCheck : undefined,
           ],
           [
             "低于安全库存",
@@ -900,6 +942,7 @@ export function Overview({ data: d, path, go }: Props) {
               (b) =>
                 cmp(b.onHand, byId(d.items, b.itemId)?.safetyStock ?? "0") < 0,
             ).length,
+            home ? Warehouse : undefined,
           ],
           [
             "缺料项",
@@ -908,11 +951,26 @@ export function Overview({ data: d, path, go }: Props) {
                 +l.shortageQty > 0 &&
                 byId(d.mrpRuns, l.runId)?.status === "calculated",
             ).length,
+            home ? PackageSearch : undefined,
           ],
         ]}
       />
-      <div className="panel stack">
-        <h2>生产进度</h2>
+      <ProgressPanel
+        className={home ? "stack production-progress" : "panel stack"}
+      >
+        <div className="toolbar apart">
+          <h2>生产进度</h2>
+          {home && (
+            <Button
+              variant="outline"
+              onClick={() => go("/production/work-orders")}
+            >
+              全部工单
+              <ArrowRight />
+            </Button>
+          )}
+        </div>
+        {home && !rows.length && <Empty />}
         {rows.map((o) => (
           <Button
             variant="outline"
@@ -939,7 +997,7 @@ export function Overview({ data: d, path, go }: Props) {
             <ArrowRight />
           </Button>
         ))}
-      </div>
+      </ProgressPanel>
     </>
   );
 }

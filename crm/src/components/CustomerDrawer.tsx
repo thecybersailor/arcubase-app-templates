@@ -1,14 +1,10 @@
+import { Input } from "./ui/input.js";
 import React, { useState } from "react";
 import { useMutation, useQuery } from "arcubase/react";
 import { ArrowRightLeft, Plus, Send, Trash2, User } from "lucide-react";
 import { api } from "../../arcubase/_generated/api.js";
 import type { Id } from "../../arcubase/_generated/dataModel.js";
-import {
-  STATUS_META,
-  errorMessage,
-  formatDateTime,
-  formatMoney,
-} from "../lib/format.js";
+import { STATUS_META, errorMessage, formatDateTime, formatMoney } from "../lib/format.js";
 import type { ActiveSession } from "./AuthGate.js";
 import { Badge, Button, Sheet } from "./ui.js";
 
@@ -60,7 +56,7 @@ export function CustomerDrawer({
       subtitle={detail ? `客户 · 负责人：${detail.ownerName}` : undefined}
     >
       {!detail ? (
-        <p className="text-sm text-slate-500">正在加载客户详情…</p>
+        <p className="text-sm text-stone-500">正在加载客户详情…</p>
       ) : (
         <div className="space-y-6">
           <div className="flex flex-wrap items-center gap-2">
@@ -69,7 +65,7 @@ export function CustomerDrawer({
               <Badge className="bg-amber-50 text-amber-700 border-amber-200">转移审批中</Badge>
             )}
             {detail.tags.map((t) => (
-              <Badge key={t} className="bg-indigo-50 text-indigo-700 border-indigo-200">
+              <Badge key={t} className="bg-violet-50 text-violet-700 border-violet-200">
                 #{t}
               </Badge>
             ))}
@@ -133,25 +129,25 @@ export function CustomerDrawer({
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 p-4 text-xs">
+          <div className="grid grid-cols-2 gap-3 rounded-xl border border-stone-200 p-4 text-xs">
             <div>
-              <span className="text-slate-400">电话</span>
-              <p className="mt-0.5 text-slate-800">{detail.phone || "-"}</p>
+              <span className="text-stone-400">电话</span>
+              <p className="mt-0.5 text-stone-800">{detail.phone || "-"}</p>
             </div>
             <div>
-              <span className="text-slate-400">网站</span>
-              <p className="mt-0.5 text-slate-800">{detail.website || "-"}</p>
+              <span className="text-stone-400">网站</span>
+              <p className="mt-0.5 text-stone-800">{detail.website || "-"}</p>
             </div>
             <div className="col-span-2">
-              <span className="text-slate-400">地址</span>
-              <p className="mt-0.5 text-slate-800">{detail.address || "-"}</p>
+              <span className="text-stone-400">地址</span>
+              <p className="mt-0.5 text-stone-800">{detail.address || "-"}</p>
             </div>
           </div>
 
           {/* Contacts */}
           <div>
             <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900">
+              <h3 className="text-sm font-semibold text-stone-900">
                 联系人（{detail.contacts.length}）
               </h3>
               {canWrite && (
@@ -164,7 +160,7 @@ export function CustomerDrawer({
 
             {showContactForm && (
               <form
-                className="mb-3 grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3"
+                className="mb-3 grid grid-cols-2 gap-2 rounded-xl border border-stone-200 bg-stone-50 p-3"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   try {
@@ -186,36 +182,37 @@ export function CustomerDrawer({
                   }
                 }}
               >
-                <input
-                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                <Input
                   placeholder="姓名*"
                   value={cName}
                   onChange={(e) => setCName(e.target.value)}
                   required
                 />
-                <input
-                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                <Input
                   placeholder="职位"
                   value={cTitle}
                   onChange={(e) => setCTitle(e.target.value)}
                 />
-                <input
-                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                <Input
                   placeholder="手机号"
                   value={cPhone}
                   onChange={(e) => setCPhone(e.target.value)}
                 />
-                <input
-                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                <Input
                   placeholder="邮箱"
                   value={cEmail}
                   onChange={(e) => setCEmail(e.target.value)}
                 />
                 <div className="col-span-2 flex justify-end gap-2">
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setShowContactForm(false)}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setShowContactForm(false)}
+                  >
                     取消
                   </Button>
-                  <Button type="submit" variant="primary" size="sm">
+                  <Button type="submit" size="sm">
                     保存
                   </Button>
                 </div>
@@ -226,19 +223,19 @@ export function CustomerDrawer({
               {detail.contacts.map((c) => (
                 <div
                   key={c._id}
-                  className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-xs"
+                  className="flex items-center justify-between rounded-lg border border-stone-200 px-3 py-2 text-xs"
                 >
                   <div className="flex items-center gap-2.5">
-                    <User className="h-4 w-4 text-slate-400" />
+                    <User className="h-4 w-4 text-stone-400" />
                     <div>
-                      <span className="font-medium text-slate-800">{c.name}</span>
-                      {c.title && <span className="ml-1.5 text-slate-500">{c.title}</span>}
+                      <span className="font-medium text-stone-800">{c.name}</span>
+                      {c.title && <span className="ml-1.5 text-stone-500">{c.title}</span>}
                       {c.isPrimary && (
-                        <Badge className="ml-1.5 bg-indigo-50 text-indigo-700 border-indigo-200">
+                        <Badge className="ml-1.5 bg-violet-50 text-violet-700 border-violet-200">
                           主联系人
                         </Badge>
                       )}
-                      <p className="text-slate-400">
+                      <p className="text-stone-400">
                         {[c.phone, c.email].filter(Boolean).join(" · ") || "无联系方式"}
                       </p>
                     </div>
@@ -246,7 +243,7 @@ export function CustomerDrawer({
                   {canWrite && (
                     <button
                       type="button"
-                      className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                      className="text-stone-400 hover:text-rose-600 cursor-pointer"
                       onClick={async () => {
                         try {
                           await removeContact({ contactId: c._id });
@@ -266,26 +263,26 @@ export function CustomerDrawer({
 
           {/* Linked Opportunities */}
           <div>
-            <h3 className="mb-2 text-sm font-semibold text-slate-900">
+            <h3 className="mb-2 text-sm font-semibold text-stone-900">
               关联销售记录（{detail.linkedLeads.length}）
             </h3>
             <div className="space-y-2">
               {detail.linkedLeads.length === 0 ? (
-                <p className="text-xs text-slate-400">暂无关联线索或商机</p>
+                <p className="text-xs text-stone-400">暂无关联线索或商机</p>
               ) : (
                 detail.linkedLeads.map((l) => (
                   <button
                     key={l._id}
                     type="button"
                     onClick={() => onOpenLead(l._id)}
-                    className="flex w-full items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-left text-xs hover:border-indigo-300 cursor-pointer"
+                    className="flex w-full items-center justify-between rounded-lg border border-stone-200 px-3 py-2 text-left text-xs hover:border-violet-300 cursor-pointer"
                   >
                     <div>
-                      <p className="font-medium text-slate-800">{l.name}</p>
-                      <p className="text-slate-400">负责人：{l.ownerName}</p>
+                      <p className="font-medium text-stone-800">{l.name}</p>
+                      <p className="text-stone-400">负责人：{l.ownerName}</p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="font-semibold text-slate-900">
+                      <span className="font-semibold text-stone-900">
                         {formatMoney(l.expectedAmount)}
                       </span>
                       <Badge className={STATUS_META[l.status]?.cls}>
@@ -300,7 +297,7 @@ export function CustomerDrawer({
 
           {/* Notes */}
           <div>
-            <h3 className="mb-2 text-sm font-semibold text-slate-900">客户时间线</h3>
+            <h3 className="mb-2 text-sm font-semibold text-stone-900">客户时间线</h3>
             <form
               className="mb-3 flex gap-2"
               onSubmit={async (e) => {
@@ -319,13 +316,13 @@ export function CustomerDrawer({
                 }
               }}
             >
-              <input
-                className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-xs"
+              <Input
+                className="flex-1"
                 placeholder="添加客户跟进备注…"
                 value={noteText}
                 onChange={(e) => setNoteText(e.target.value)}
               />
-              <Button type="submit" variant="primary" size="sm">
+              <Button type="submit" size="sm">
                 <Send className="h-3.5 w-3.5" />
                 发布
               </Button>
@@ -334,10 +331,10 @@ export function CustomerDrawer({
               {detail.notes.map((n) => (
                 <div
                   key={n._id}
-                  className="rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-2 text-xs"
+                  className="rounded-lg border border-stone-200 bg-stone-50/50 px-3 py-2 text-xs"
                 >
-                  <div className="flex justify-between text-[11px] text-slate-400">
-                    <span className="font-medium text-slate-600">{n.authorNameSnapshot}</span>
+                  <div className="flex justify-between text-[11px] text-stone-400">
+                    <span className="font-medium text-stone-600">{n.authorNameSnapshot}</span>
                     <span>{formatDateTime(n.createdAt)}</span>
                   </div>
                   <p className="mt-1">{n.body}</p>

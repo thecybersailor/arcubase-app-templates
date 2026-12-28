@@ -15,26 +15,11 @@ import {
   ScrollText,
   ShoppingCart,
   ReceiptText,
-  ChevronRight,
   Layers3,
   ShieldAlert,
-  LogOut,
 } from "lucide-react";
 import type { AppProps } from "../App.js";
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarGroup,
-  SidebarGroupLabel,
-  SidebarMenu,
-  SidebarMenuItem,
-  SidebarMenuButton,
-  SidebarHeader,
-  SidebarFooter,
-  SidebarTrigger,
-  SidebarInset,
-  useSidebar,
-} from "./ui/sidebar.js";
+import { AppShell } from "./workspace-layout.js";
 import {
   Empty,
   EmptyHeader,
@@ -69,7 +54,7 @@ class SubscriptionBoundary extends Component<
   }
   render() {
     return this.state.failed ? (
-      <div role="alert" className="work items-center">
+      <div role="alert" className="flex flex-col items-center gap-5">
         连接中断，工作区已暂停。
         <Button onClick={() => this.setState({ failed: false })}>重试</Button>
       </div>
@@ -111,7 +96,6 @@ const groups: Record<string, Page[]> = {
 const address = () => location.pathname + location.search + location.hash;
 
 export function Workspace({ session, onSignOut }: AppProps) {
-  const sidebar = useSidebar();
   const { isWebSocketConnected: connected, connectionCount } =
     useArcubaseConnectionState();
   const can = (permission: string) => session.permissions.includes(permission);
@@ -151,7 +135,6 @@ export function Workspace({ session, onSignOut }: AppProps) {
       : emptyFilters);
   const filter = (patch: Partial<Filters>) =>
     setSaved((prev) => ({ ...prev, [page]: { ...filters, ...patch } }));
-  const selected = Object.keys(groups).find((g) => groups[g].includes(page));
   const trigger = useRef<HTMLElement | null>(null);
   const restore = () =>
     requestAnimationFrame(() => {
@@ -174,7 +157,6 @@ export function Workspace({ session, onSignOut }: AppProps) {
       trigger.current = document.activeElement as HTMLElement;
     if (next !== address())
       history[replace ? "replaceState" : "pushState"](null, "", next);
-    sidebar.setOpenMobile(false);
     setCreating(false);
     setDenied(false);
     request.clear();
@@ -218,132 +200,69 @@ export function Workspace({ session, onSignOut }: AppProps) {
       setLeaving(false);
     }
   }
+  const navigation = Object.entries(groups)
+    .map(([label, pages]) => ({
+      label,
+      items: pages.filter(allowed).map((key) => ({
+        label: titles[key],
+        icon: icons[key],
+        href: "/" + key,
+      })),
+    }))
+    .filter(({ items }) => items.length > 0);
   return (
-    <>
-      <Sidebar>
-        <SidebarHeader>
-          <div className="flex items-center gap-3 px-3 py-3">
-            <span className="logo">
-              <Layers3 size={23} />
-            </span>
-            <div>
-              <b className="text-[17px] tracking-tight">{session.company}</b>
-              <small>进销存管理</small>
-            </div>
-          </div>
-        </SidebarHeader>
-        <SidebarContent>
-          {Object.entries(groups).map(
-            ([g, items]) =>
-              items.some(allowed) && (
-                <SidebarGroup key={g}>
-                  <SidebarGroupLabel>{g}</SidebarGroupLabel>
-                  <SidebarMenu>
-                    {items.filter(allowed).map((k) => {
-                      const Icon = icons[k];
-                      return (
-                        <SidebarMenuItem key={k}>
-                          <SidebarMenuButton
-                            asChild
-                            isActive={k === page && !bad}
-                          >
-                            <a
-                              href={"/" + k}
-                              onClick={(e) => {
-                                e.preventDefault();
-                                if (!request.busy) go("/" + k);
-                              }}
-                            >
-                              <Icon />
-                              {titles[k]}
-                            </a>
-                          </SidebarMenuButton>
-                        </SidebarMenuItem>
-                      );
-                    })}
-                  </SidebarMenu>
-                </SidebarGroup>
-              ),
-          )}
-        </SidebarContent>
-        <SidebarFooter>
-          <div className="flex items-center gap-3 border-t py-4 px-2">
-            <span className="avatar">{session.member.name[0]}</span>
-            <div>
-              <b className="text-sm">{session.member.name}</b>
-              <small>
-                {session.roles
-                  .map((r: string) => roles[r])
-                  .filter(Boolean)
-                  .join(" · ")}
-              </small>
-            </div>
-          </div>
-        </SidebarFooter>
-      </Sidebar>
-      <SidebarInset className="min-w-0">
-        <header className="top">
-          <SidebarTrigger title="切换导航" />
-          <div className="crumb">
-            {!bad && (
-              <>
-                <span>{selected}</span>
-                <ChevronRight size={14} />
-                {titles[page]}
-              </>
-            )}
-          </div>
-          <div className="ml-auto flex gap-2 items-center">
-            {session.member.name}
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={leave}
-              disabled={leaving}
-            >
-              <LogOut />
-              退出登录
-            </Button>
-          </div>
-        </header>
-        <main className="work">
-          {signOutError && <div role="alert">退出失败，请重试。</div>}
-          {bad ? (
-            <Empty>
-              <ShieldAlert />
-              <EmptyHeader>
-                <EmptyTitle>{unavailable}</EmptyTitle>
-                <EmptyDescription>请核对当前岗位和访问地址。</EmptyDescription>
-              </EmptyHeader>
-              <Button onClick={() => go(home, "", true)}>返回工作区</Button>
-            </Empty>
-          ) : (
-            <ReadContext.Provider
-              value={{ revision, deny, connected, connectionCount }}
-            >
-              <WorkspaceContext.Provider
-                value={{
-                  page,
-                  id,
-                  creating,
-                  session,
-                  can,
-                  filters,
-                  filter,
-                  go,
-                  create,
-                  close,
-                  request,
-                }}
-              >
-                <SubscriptionBoundary key={page}>
-                  <Screen />
-                </SubscriptionBoundary>
-              </WorkspaceContext.Provider>
-            </ReadContext.Provider>
-          )}
-        </main>
-      </SidebarInset>
-    </>
+    <AppShell
+      brand={session.company}
+      subtitle="进销存管理"
+      icon={Layers3}
+      user={session.member.name}
+      role={session.roles
+        .map((r: string) => roles[r])
+        .filter(Boolean)
+        .join(" · ")}
+      groups={navigation}
+      active={bad ? "" : "/" + page}
+      onNavigate={(href) => {
+        if (!request.busy) go(href);
+      }}
+      onLogout={leave}
+      logoutDisabled={leaving}
+    >
+      {signOutError && <div role="alert">退出失败，请重试。</div>}
+      {bad ? (
+        <Empty>
+          <ShieldAlert />
+          <EmptyHeader>
+            <EmptyTitle>{unavailable}</EmptyTitle>
+            <EmptyDescription>请核对当前岗位和访问地址。</EmptyDescription>
+          </EmptyHeader>
+          <Button onClick={() => go(home, "", true)}>返回工作区</Button>
+        </Empty>
+      ) : (
+        <ReadContext.Provider
+          value={{ revision, deny, connected, connectionCount }}
+        >
+          <WorkspaceContext.Provider
+            value={{
+              page,
+              id,
+              creating,
+              session,
+              can,
+              filters,
+              filter,
+              go,
+              create,
+              close,
+              request,
+            }}
+          >
+            <SubscriptionBoundary key={page}>
+              <Screen />
+            </SubscriptionBoundary>
+          </WorkspaceContext.Provider>
+        </ReadContext.Provider>
+      )}
+    </AppShell>
   );
 }

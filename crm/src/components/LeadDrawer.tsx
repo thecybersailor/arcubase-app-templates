@@ -1,3 +1,5 @@
+import { Input } from "./ui/input.js";
+import { NativeSelect } from "./ui/native-select.js";
 import React, { useState } from "react";
 import { useMutation, useQuery } from "arcubase/react";
 import {
@@ -83,7 +85,7 @@ export function LeadDrawer({
       }
     >
       {!detail ? (
-        <p className="text-sm text-slate-500">正在加载详情…</p>
+        <p className="text-sm text-stone-500">正在加载详情…</p>
       ) : (
         <div className="space-y-6">
           {/* Status & Action Bar */}
@@ -93,12 +95,10 @@ export function LeadDrawer({
             </Badge>
             {detail.stageName && <Badge>{detail.stageName}</Badge>}
             {detail.pendingTransferProcessId && (
-              <Badge className="bg-amber-50 text-amber-700 border-amber-200">
-                转移审批中
-              </Badge>
+              <Badge className="bg-amber-50 text-amber-700 border-amber-200">转移审批中</Badge>
             )}
             {detail.tags.map((t) => (
-              <Badge key={t} className="bg-indigo-50 text-indigo-700 border-indigo-200">
+              <Badge key={t} className="bg-violet-50 text-violet-700 border-violet-200">
                 #{t}
               </Badge>
             ))}
@@ -106,13 +106,12 @@ export function LeadDrawer({
 
           <div className="flex flex-wrap gap-2">
             {detail.type === "lead" && detail.status === "open" && canConvert && (
-              <Button variant="primary" size="sm" onClick={() => onOpenConvert(detail._id)}>
+              <Button size="sm" onClick={() => onOpenConvert(detail._id)}>
                 转为商机
               </Button>
             )}
             {detail.type === "opportunity" && detail.status === "open" && canWrite && (
               <Button
-                variant="primary"
                 size="sm"
                 onClick={async () => {
                   try {
@@ -216,8 +215,8 @@ export function LeadDrawer({
             canWrite &&
             settings &&
             detail.stageId && (
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
-                <p className="mb-2 text-xs font-medium text-slate-600">推进商机阶段</p>
+              <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5">
+                <p className="mb-2 text-xs font-medium text-stone-600">推进商机阶段</p>
                 <div className="flex flex-wrap gap-1.5">
                   {settings.stages
                     .filter((s) => s.active)
@@ -240,8 +239,8 @@ export function LeadDrawer({
                         }}
                         className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
                           s._id === detail.stageId
-                            ? "border-indigo-600 bg-indigo-600 text-white"
-                            : "border-slate-200 bg-white text-slate-700 hover:border-indigo-300"
+                            ? "border-violet-600 bg-primary text-white"
+                            : "border-stone-200 bg-white text-stone-700 hover:border-violet-300"
                         }`}
                       >
                         {s.name}
@@ -252,26 +251,24 @@ export function LeadDrawer({
             )}
 
           {/* Key Info Grid */}
-          <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 p-4 text-xs">
+          <div className="grid grid-cols-2 gap-3 rounded-xl border border-stone-200 p-4 text-xs">
             <div>
-              <span className="text-slate-400">预计金额</span>
-              <p className="mt-0.5 text-sm font-semibold text-slate-900">
+              <span className="text-stone-400">预计金额</span>
+              <p className="mt-0.5 text-sm font-semibold text-stone-900">
                 {formatMoney(detail.expectedAmount)}
               </p>
             </div>
             <div>
-              <span className="text-slate-400">成交概率</span>
-              <p className="mt-0.5 text-sm font-semibold text-slate-900">
-                {detail.probability}%
-              </p>
+              <span className="text-stone-400">成交概率</span>
+              <p className="mt-0.5 text-sm font-semibold text-stone-900">{detail.probability}%</p>
             </div>
             <div>
-              <span className="text-slate-400">关联客户</span>
-              <p className="mt-0.5 text-slate-800">
+              <span className="text-stone-400">关联客户</span>
+              <p className="mt-0.5 text-stone-800">
                 {detail.customer ? (
                   <button
                     type="button"
-                    className="font-medium text-indigo-600 hover:underline cursor-pointer"
+                    className="font-medium text-ring hover:underline cursor-pointer"
                     onClick={() => onOpenCustomer(detail.customer!._id)}
                   >
                     {detail.customer.name}
@@ -282,18 +279,18 @@ export function LeadDrawer({
               </p>
             </div>
             <div>
-              <span className="text-slate-400">预计成交日</span>
-              <p className="mt-0.5 text-slate-800">{detail.expectedCloseDate || "-"}</p>
+              <span className="text-stone-400">预计成交日</span>
+              <p className="mt-0.5 text-stone-800">{detail.expectedCloseDate || "-"}</p>
             </div>
             <div>
-              <span className="text-slate-400">联系人</span>
-              <p className="mt-0.5 text-slate-800">
+              <span className="text-stone-400">联系人</span>
+              <p className="mt-0.5 text-stone-800">
                 {detail.contactName || "-"} {detail.contactPhone ? `· ${detail.contactPhone}` : ""}
               </p>
             </div>
             <div>
-              <span className="text-slate-400">来源</span>
-              <p className="mt-0.5 text-slate-800">{detail.source || "-"}</p>
+              <span className="text-stone-400">来源</span>
+              <p className="mt-0.5 text-stone-800">{detail.source || "-"}</p>
             </div>
             {detail.lostReasonName && (
               <div className="col-span-2 rounded-lg bg-rose-50 px-3 py-2 text-rose-700">
@@ -306,12 +303,8 @@ export function LeadDrawer({
           {/* Activities */}
           <div>
             <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900">跟进活动</h3>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setShowActForm((v) => !v)}
-              >
+              <h3 className="text-sm font-semibold text-stone-900">跟进活动</h3>
+              <Button variant="outline" size="sm" onClick={() => setShowActForm((v) => !v)}>
                 <CalendarPlus className="h-3.5 w-3.5" />
                 安排跟进
               </Button>
@@ -319,7 +312,7 @@ export function LeadDrawer({
 
             {showActForm && (
               <form
-                className="mb-3 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3"
+                className="mb-3 space-y-2 rounded-xl border border-stone-200 bg-stone-50 p-3"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   try {
@@ -339,8 +332,8 @@ export function LeadDrawer({
                 }}
               >
                 <div className="flex gap-2">
-                  <select
-                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                  <NativeSelect
+                    size="sm"
                     value={actType}
                     onChange={(e) => setActType(e.target.value as typeof actType)}
                   >
@@ -348,27 +341,30 @@ export function LeadDrawer({
                     <option value="meeting">会议</option>
                     <option value="email">邮件</option>
                     <option value="todo">待办</option>
-                  </select>
-                  <input
+                  </NativeSelect>
+                  <Input
                     type="date"
-                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
                     value={actDue}
                     onChange={(e) => setActDue(e.target.value)}
                     required
                   />
                 </div>
-                <input
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                <Input
                   placeholder="输入跟进内容摘要…"
                   value={actSummary}
                   onChange={(e) => setActSummary(e.target.value)}
                   required
                 />
                 <div className="flex justify-end gap-2">
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setShowActForm(false)}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setShowActForm(false)}
+                  >
                     取消
                   </Button>
-                  <Button type="submit" variant="primary" size="sm">
+                  <Button type="submit" size="sm">
                     保存
                   </Button>
                 </div>
@@ -377,18 +373,18 @@ export function LeadDrawer({
 
             <div className="space-y-2">
               {detail.activities.length === 0 ? (
-                <p className="text-xs text-slate-400">暂无跟进活动</p>
+                <p className="text-xs text-stone-400">暂无跟进活动</p>
               ) : (
                 detail.activities.map((a) => (
                   <div
                     key={a._id}
-                    className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-xs"
+                    className="flex items-center justify-between rounded-lg border border-stone-200 px-3 py-2 text-xs"
                   >
                     <div>
-                      <span className="font-medium text-slate-800">
+                      <span className="font-medium text-stone-800">
                         [{ACTIVITY_TYPE_LABELS[a.type] ?? a.type}] {a.summary}
                       </span>
-                      <p className="text-slate-400">
+                      <p className="text-stone-400">
                         截止 {a.dueDate} · 执行人 {a.assigneeName}
                       </p>
                     </div>
@@ -421,7 +417,7 @@ export function LeadDrawer({
 
           {/* Notes Timeline */}
           <div>
-            <h3 className="mb-2 text-sm font-semibold text-slate-900">跟进时间线</h3>
+            <h3 className="mb-2 text-sm font-semibold text-stone-900">跟进时间线</h3>
             <form
               className="mb-3 flex gap-2"
               onSubmit={async (e) => {
@@ -440,13 +436,13 @@ export function LeadDrawer({
                 }
               }}
             >
-              <input
-                className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-xs"
+              <Input
+                className="flex-1"
                 placeholder="记录沟通要点、客户反馈…"
                 value={noteText}
                 onChange={(e) => setNoteText(e.target.value)}
               />
-              <Button type="submit" variant="primary" size="sm">
+              <Button type="submit" size="sm">
                 <Send className="h-3.5 w-3.5" />
                 发布
               </Button>
@@ -458,12 +454,12 @@ export function LeadDrawer({
                   key={n._id}
                   className={`rounded-lg border px-3 py-2.5 text-xs ${
                     n.kind === "system"
-                      ? "border-slate-100 bg-slate-50 text-slate-600"
-                      : "border-slate-200 bg-white text-slate-800"
+                      ? "border-stone-100 bg-stone-50 text-stone-600"
+                      : "border-stone-200 bg-white text-stone-800"
                   }`}
                 >
-                  <div className="flex items-center justify-between text-[11px] text-slate-400">
-                    <span className="font-medium text-slate-600">{n.authorNameSnapshot}</span>
+                  <div className="flex items-center justify-between text-[11px] text-stone-400">
+                    <span className="font-medium text-stone-600">{n.authorNameSnapshot}</span>
                     <span>{formatDateTime(n.createdAt)}</span>
                   </div>
                   <p className="mt-1 whitespace-pre-wrap">{n.body}</p>

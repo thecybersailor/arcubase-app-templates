@@ -14,7 +14,7 @@ import {
 import { Textarea } from "./components/ui/textarea";
 import { useState, type FormEvent } from "react";
 import type { Doc, Props, Snapshot } from "./types";
-import { byId, has, Modal, Table } from "./ui";
+import { PagePanel, PageHeader, Panel, byId, has, Modal, Table } from "./ui";
 import RouteEditor, { routeSteps, type Step } from "./RouteEditor";
 import Secondary from "./Secondary";
 import { Plus, Trash2 } from "lucide-react";
@@ -101,7 +101,8 @@ function Settings({ data: d, run }: Props) {
   const [notice, set] = useState("");
   return (
     <div className="stack">
-      <section className="panel stack">
+      <PageHeader title="系统设置" />
+      <Panel className="stack">
         <h2>工厂与报工规则</h2>
         <form
           key={s.version}
@@ -156,8 +157,8 @@ function Settings({ data: d, run }: Props) {
             </div>
           )}
         </form>
-      </section>
-      <section className="panel stack">
+      </Panel>
+      <Panel className="stack">
         <h2>成员与岗位</h2>
         <DataTable>
           <TableHeader>
@@ -191,7 +192,7 @@ function Settings({ data: d, run }: Props) {
             ))}
           </TableBody>
         </DataTable>
-      </section>
+      </Panel>
     </div>
   );
 }
@@ -701,7 +702,7 @@ export default function Extras(p: Props) {
   if (path === "/settings") return <Settings {...p} />;
   if (path === "/messages")
     return (
-      <div className="panel stack">
+      <PagePanel title="消息中心">
         {!d.messages.length && "暂无消息"}
         {d.messages.map((m) => (
           <div key={m.id} className="toolbar apart">
@@ -718,7 +719,7 @@ export default function Extras(p: Props) {
             )}
           </div>
         ))}
-      </div>
+      </PagePanel>
     );
   if (!path.startsWith("/master/")) return <Secondary {...p} />;
   const table = path
@@ -729,18 +730,17 @@ export default function Extras(p: Props) {
   const rows: Row[] =
     table === "boms" ? d.boms.filter((b) => b.active) : d[table];
   return (
-    <div className="panel stack">
-      <div className="toolbar apart">
-        <h2>
-          {labels[table]} · {rows.length}
-        </h2>
-        {has(d, "admin") && (
+    <PagePanel
+      title={labels[table] + " · " + rows.length}
+      actions={
+        has(d, "admin") && (
           <Button variant="default" className="primary" onClick={() => set("")}>
             <Plus />
             新建{labels[table]}
           </Button>
-        )}
-      </div>
+        )
+      }
+    >
       {table === "rates" && (
         <p className="muted">
           新建工单时优先匹配产品与工序的组合工价，未配置时采用工序默认工价。
@@ -785,6 +785,6 @@ export default function Extras(p: Props) {
       {editing !== null && (
         <Edit {...p} table={table} rowId={editing} close={() => set(null)} />
       )}
-    </div>
+    </PagePanel>
   );
 }

@@ -7,6 +7,9 @@ import { useState } from "react";
 import { Plus, ArrowRight } from "lucide-react";
 import { add, sub, cmp, sum, mul, div } from "../arcubase/lib/decimal";
 import {
+  PageHeader,
+  Panel,
+  PagePanel,
   Table,
   Modal,
   Stats,
@@ -49,24 +52,7 @@ function Quality({ data: d, run, go, path }: Props) {
   );
   const allowRework = op && !byId(d.workOrderOperations, op)?.isOutsource;
   const controls = (
-    <div className="toolbar">
-      {has(d, "qc") && (
-        <Button
-          variant="default"
-          className="primary"
-          onClick={() => {
-            select("");
-            choose("");
-            defects("0");
-            set(true);
-          }}
-        >
-          <Plus />
-          新增质检
-        </Button>
-      )}
-      <Find value={q} set={search} hint="搜索工单编号或检验备注" />
-    </div>
+    <Find value={q} set={search} hint="搜索工单编号或检验备注" />
   );
   const rework = (r: Doc<"inspections">) =>
     d.workOrders.find(
@@ -75,6 +61,26 @@ function Quality({ data: d, run, go, path }: Props) {
     );
   return (
     <div className="stack">
+      <PageHeader
+        title={defectsOnly ? "不良处理" : "质检记录"}
+        actions={
+          has(d, "qc") && (
+            <Button
+              variant="default"
+              className="primary"
+              onClick={() => {
+                select("");
+                choose("");
+                defects("0");
+                set(true);
+              }}
+            >
+              <Plus />
+              新增质检
+            </Button>
+          )
+        }
+      />
       <Stats
         pairs={[
           ["检验批次", rows.length],
@@ -83,7 +89,7 @@ function Quality({ data: d, run, go, path }: Props) {
           ["返工批次", rows.filter((r) => r.disposition === "rework").length],
         ]}
       />
-      <section className="panel">
+      <Panel>
         <Table
           title={defectsOnly ? "不良处理" : "质检记录"}
           actions={controls}
@@ -138,7 +144,7 @@ function Quality({ data: d, run, go, path }: Props) {
             ["备注", (r) => r.remark],
           ]}
         />
-      </section>
+      </Panel>
       {open && (
         <Modal title="新增质检" close={() => set(false)}>
           <form
@@ -296,6 +302,21 @@ function Outsource({ data: d, run }: Props) {
     byId(d.workOrders, r.workOrderId)?.status === "running";
   return (
     <div className="stack">
+      <PageHeader
+        title="委外"
+        actions={
+          writable && (
+            <Button
+              variant="default"
+              className="primary"
+              onClick={() => open("send")}
+            >
+              <Plus />
+              委外发料
+            </Button>
+          )
+        }
+      />
       <Stats
         pairs={[
           ["委外单", d.outsourceOrders.length],
@@ -304,21 +325,9 @@ function Outsource({ data: d, run }: Props) {
           ["累计损耗", sum(d.outsourceOrders.map((r) => r.lossQty))],
         ]}
       />
-      <section className="panel">
+      <Panel>
         <Table
           title="委外管理"
-          actions={
-            writable && (
-              <Button
-                variant="default"
-                className="primary"
-                onClick={() => open("send")}
-              >
-                <Plus />
-                委外发料
-              </Button>
-            )
-          }
           rows={[...d.outsourceOrders].sort(
             (a, b) => b._creationTime - a._creationTime,
           )}
@@ -367,7 +376,7 @@ function Outsource({ data: d, run }: Props) {
             ],
           ]}
         />
-      </section>
+      </Panel>
       {action && (
         <Modal title={send ? "委外发料" : "委外收货"} close={() => set("")}>
           <form
@@ -531,153 +540,157 @@ function InventoryPost({ data: d, go, run }: Props) {
       }),
   );
   if (!has(d, "warehouse"))
-    return <section className="panel">需要仓管权限才能办理库存过账。</section>;
+    return <Panel>需要仓管权限才能办理库存过账。</Panel>;
   return (
-    <form
-      className="panel stack"
-      onSubmit={(e) => {
-        e.preventDefault();
-        run("stock", {
-          itemId: item,
-          warehouseId: wh,
-          bizType: biz,
-          workOrderId: material ? order : undefined,
-          qty: new FormData(e.currentTarget).get("qty"),
-        })
-          .then(() => go("/inventory/ledger"))
-          .catch(() => {});
-      }}
-    >
-      <div className="tabs">
-        {[
-          "pickOut",
-          "returnIn",
-          "supplementOut",
-          "purchaseIn",
-          "salesOut",
-          "otherIn",
-          "otherOut",
-        ].map((k) => (
+    <PagePanel title="库存过账">
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run("stock", {
+            itemId: item,
+            warehouseId: wh,
+            bizType: biz,
+            workOrderId: material ? order : undefined,
+            qty: new FormData(e.currentTarget).get("qty"),
+          })
+            .then(() => go("/inventory/ledger"))
+            .catch(() => {});
+        }}
+      >
+        <div className="tabs">
+          {[
+            "pickOut",
+            "returnIn",
+            "supplementOut",
+            "purchaseIn",
+            "salesOut",
+            "otherIn",
+            "otherOut",
+          ].map((k) => (
+            <Button
+              variant="outline"
+              aria-pressed={k === biz}
+              type="button"
+              className={k === biz ? "active" : ""}
+              key={k}
+              onClick={() => {
+                set(k);
+                select("");
+                assign("");
+              }}
+            >
+              {labels[k]}
+            </Button>
+          ))}
+        </div>
+        {material && (
+          <Label>
+            执行中工单
+            <SelectField
+              required
+              value={order}
+              onValueChange={(next) => {
+                choose(next);
+                select("");
+                assign("");
+              }}
+            >
+              <Choice value="">选择工单</Choice>
+              {d.workOrders
+                .filter((w) => w.status === "running")
+                .map((w) => (
+                  <Choice value={w._id} key={w._id}>
+                    {w.no} · {itemName(d, w.itemId)} × {w.planQty}
+                  </Choice>
+                ))}
+            </SelectField>
+          </Label>
+        )}
+        {material && work && !pick.length && (
+          <p className="muted">
+            该工单没有手动领料项，自动扣料将在报工时完成。
+          </p>
+        )}
+        <div className="fields">
+          <Label>
+            产品 / 物料
+            <SelectField
+              value={item}
+              required
+              onValueChange={(next) => {
+                select(next);
+                assign("");
+              }}
+            >
+              <Choice value="">选择物料</Choice>
+              {items.map((i) => (
+                <Choice key={i._id} value={i._id}>
+                  {itemName(d, i._id)}
+                </Choice>
+              ))}
+            </SelectField>
+          </Label>
+          <Label>
+            仓库
+            <SelectField
+              value={wh ?? ""}
+              required
+              onValueChange={(next) => assign(next)}
+            >
+              <Choice value="">选择仓库</Choice>
+              {d.warehouses
+                .filter((w) => w.kind !== "outsource")
+                .map((w) => (
+                  <Choice value={w._id} key={w._id}>
+                    {w.name}
+                  </Choice>
+                ))}
+            </SelectField>
+          </Label>
+        </div>
+        {current && (
+          <div className="mrp-rules">
+            可用库存 {available} {current.unit}
+            {material && (
+              <>
+                　·　工单定额 {quota}　·　已领净额 {issued}
+              </>
+            )}
+          </div>
+        )}
+        <Label>
+          本次{labels[biz]}数量
+          <Input
+            key={biz + item + order}
+            required
+            inputMode="decimal"
+            name="qty"
+            defaultValue={
+              biz === "returnIn"
+                ? issued
+                : biz === "pickOut" && cmp(quota, issued) > 0
+                  ? sub(quota, issued)
+                  : ""
+            }
+          />
+        </Label>
+        <div className="toolbar">
+          <Button variant="default" type="submit" className="primary">
+            确认过账
+          </Button>
           <Button
             variant="outline"
-            aria-pressed={k === biz}
             type="button"
-            className={k === biz ? "active" : ""}
-            key={k}
-            onClick={() => {
-              set(k);
-              select("");
-              assign("");
-            }}
+            className="link"
+            onClick={() => go("/inventory/ledger")}
           >
-            {labels[k]}
+            查看收发明细
+            <ArrowRight />
           </Button>
-        ))}
-      </div>
-      {material && (
-        <Label>
-          执行中工单
-          <SelectField
-            required
-            value={order}
-            onValueChange={(next) => {
-              choose(next);
-              select("");
-              assign("");
-            }}
-          >
-            <Choice value="">选择工单</Choice>
-            {d.workOrders
-              .filter((w) => w.status === "running")
-              .map((w) => (
-                <Choice value={w._id} key={w._id}>
-                  {w.no} · {itemName(d, w.itemId)} × {w.planQty}
-                </Choice>
-              ))}
-          </SelectField>
-        </Label>
-      )}
-      {material && work && !pick.length && (
-        <p className="muted">该工单没有手动领料项，自动扣料将在报工时完成。</p>
-      )}
-      <div className="fields">
-        <Label>
-          产品 / 物料
-          <SelectField
-            value={item}
-            required
-            onValueChange={(next) => {
-              select(next);
-              assign("");
-            }}
-          >
-            <Choice value="">选择物料</Choice>
-            {items.map((i) => (
-              <Choice key={i._id} value={i._id}>
-                {itemName(d, i._id)}
-              </Choice>
-            ))}
-          </SelectField>
-        </Label>
-        <Label>
-          仓库
-          <SelectField
-            value={wh ?? ""}
-            required
-            onValueChange={(next) => assign(next)}
-          >
-            <Choice value="">选择仓库</Choice>
-            {d.warehouses
-              .filter((w) => w.kind !== "outsource")
-              .map((w) => (
-                <Choice value={w._id} key={w._id}>
-                  {w.name}
-                </Choice>
-              ))}
-          </SelectField>
-        </Label>
-      </div>
-      {current && (
-        <div className="mrp-rules">
-          可用库存 {available} {current.unit}
-          {material && (
-            <>
-              　·　工单定额 {quota}　·　已领净额 {issued}
-            </>
-          )}
         </div>
-      )}
-      <Label>
-        本次{labels[biz]}数量
-        <Input
-          key={biz + item + order}
-          required
-          inputMode="decimal"
-          name="qty"
-          defaultValue={
-            biz === "returnIn"
-              ? issued
-              : biz === "pickOut" && cmp(quota, issued) > 0
-                ? sub(quota, issued)
-                : ""
-          }
-        />
-      </Label>
-      <div className="toolbar">
-        <Button variant="default" type="submit" className="primary">
-          确认过账
-        </Button>
-        <Button
-          variant="outline"
-          type="button"
-          className="link"
-          onClick={() => go("/inventory/ledger")}
-        >
-          查看收发明细
-          <ArrowRight />
-        </Button>
-      </div>
-    </form>
+      </form>
+    </PagePanel>
   );
 }
 

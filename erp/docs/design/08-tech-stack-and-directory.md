@@ -39,7 +39,8 @@
 | `src/{main,App}.tsx`、`src/lib/clients.ts`、`src/components/{AuthGate,Workspace}.tsx` | 客户端、认证、路径与历史、菜单和默认入口。无权清屏，身份变化撤销订阅和草稿 |
 | `src/pages/{Products,Purchase,Sales,Operations,Stock,Counts,Ledger}.tsx` | 对应 04 七个列表；前四个处理带标识的详情。通过 `src/lib/useView.ts` 管理 R1 和获准业务读取，事件调用相应写函数 |
 | `src/components/{ProductSheet,OrderSheet,PickingSheet,BackorderDialog,ReturnDialog,CountDialog}.tsx` | 复用订单明细、仓库作业、余量选择和实盘核对。只管理输入及反馈，不在网页中保存正式余额或完成审批 |
-| `src/components/ui/`、`src/hooks/use-mobile.ts`、`src/lib/utils.ts`、`src/index.css` | 官方基础控件、移动导航、cn 类名合并、主题变量和表格响应式样式。基础控件不依赖业务页面 |
+| [统一后台布局](../../src/components/workspace-layout.tsx)、[布局样式](../../src/components/workspace-layout.css)、[业务列表](../../src/components/Records.tsx) | AppShell 渲染工作区、导航和身份。Records 组合 PageHeader、Panel 和 Toolbar，接收业务页提供的操作、统计、筛选和记录 |
+| `src/components/ui/`、`src/lib/utils.ts`、`src/index.css` | 官方基础控件、cn 类名合并、主题变量和表格响应式样式。基础控件不依赖业务页面 |
 | `test/harness.ts`、`test/*.test.ts`、`test/clients.test.mjs`、`test/e2e/*.mjs` | 隔离组件数据和身份，分别验证领域规则、客户端配置、真实 Arcubase Local 与网页。参考 [CRM 测试环境](../../../crm/test/harness.ts)，模拟回滚不代替真实事务验收 |
 
 ## 登录、类型生成与网页实现
@@ -48,8 +49,8 @@
 2. 依 [Arcubase 登录组件说明](../../../../frontend-components/auth-react/README.md)，从 src/index.css 将 `../node_modules/@arcubase-packages/auth-react/dist` 纳入 Tailwind 的 @source。默认访问和刷新凭据按签发方及客户端隔离在浏览器 localStorage，同源脚本可读，限制执行来源。业务身份令牌只在内存中。检查安全上下文、Web Locks、BroadcastChannel 和存储可用性。存储失败给出可见错误，断网或认证端 503 时等待恢复再验证，退出或换号清除各页签旧数据并关闭旧业务客户端。
 3. 每次改根表、实例、参数、返回值或可见性后，从 ERP 包根运行 `npm run codegen`（`npx arcubase codegen` 的本地脚本等价入口）。检查生成的 server、dataModel 与 api 差异。后端从生成的 server 注册函数，从 api 取 components 或 internal，网页只导入公开 api 与必要类型，不复制 CRM 绑定、不手写路径字符串替代函数引用。运行后端构建再生成一次，确认无漂移，先查后端类型再接入消费者，最后双端类型检查和集成复测。
 4. React 的 useArcubaseAuth 未核验前受保护查询传 `"skip"`。useQuery 先取 api.session.me，再只按获准视图类别订阅 api.session.watch，筛选和详情标识仅交给有审计的业务读取。初次 undefined 显示骨架，授权变化清理受限状态。07 的 M读 用 useMutation 发起带访问审计的读取，按身份、视图、筛选与版本丢弃晚到结果。异常边界处理订阅异常，按钮事件处理提交失败，未知结果先调 api.requests.lookup。空集区分暂无数据与无匹配，清筛选可恢复；版本冲突同时保留原输入和最新值。
-5. 对照 [06 视觉与状态](06-style-and-prototype.md#视觉与状态)。SidebarProvider、SidebarInset、SidebarTrigger 配合固定页首，宽 224 像素的导航、64 像素页首、36 像素水平留白、26 像素标题、约 56 像素表格行。白底、浅灰导航、主色 #096C59，等待用琥珀、就绪用蓝、完成用绿，Badge 同时显示文字。Input、NativeSelect、Button、Table 组合筛选与行编辑，Sheet 最大宽 540 像素，Dialog 处理欠单、退货及盘点，Checkbox 处理采购冲减，Alert 持续显示错误，Empty 提供恢复入口。保留 Separator、Skeleton、Tooltip 等 Sidebar 依赖，键盘焦点、Esc 和返回触发点行为。
-6. 在 900 像素及以下统计卡变两列，640 像素及以下页首高 55 像素、详情全宽、表单单列，作业按三列网格重排，其余表按两个字段为一组并显示字段名。移动菜单按官方侧栏断点折叠。保持 04 的固定路径与单一动态段，不把过滤条件或敏感数据写入地址。关闭回所属列表保留筛选，浏览器后退回来源，直达无历史也能退出。静态托管需把合法深链接回落到网页入口。
+5. 对照 [06 视觉与状态](06-style-and-prototype.md#视觉与状态)。仓库作业使用 MetricTray 排列状态筛选按钮，Badge 同时显示状态颜色与文字。Input、NativeSelect、Button、Table 组合筛选与行编辑，Sheet 最大宽 540 像素，Dialog 处理欠单、退货及盘点，Checkbox 处理采购冲减，Alert 持续显示错误，Empty 提供恢复入口。Skeleton 显示加载状态。详情支持 Esc 关闭并将焦点恢复到触发记录。
+6. 按[统一布局样式](../../src/components/workspace-layout.css)，页首高 48 像素，767 像素及以下统计卡变两列、导航移入抽屉。按[业务样式](../../src/index.css)，640 像素及以下详情全宽、表单单列，作业按三列网格重排，其余表按两个字段为一组并显示字段名。保持 04 的固定路径与单一动态段，不把过滤条件或敏感数据写入地址。关闭回所属列表保留筛选，浏览器后退回来源，直达无历史也能退出。静态托管需把合法深链接回落到网页入口。
 
 ## 运行、验证与部署准备
 
