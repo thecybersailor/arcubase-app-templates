@@ -92,3 +92,8 @@
   --sidebar-border: #e4e8eb;
   --sidebar-foreground: #48545d;
 }
+
+.srdr,
+.srdr-options {
+  --primary: var(--mes-blue);
+}

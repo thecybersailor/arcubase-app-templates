@@ -27,6 +27,8 @@
     "@arcubase-packages/organization": "0.1.3",
     "@arcubase-packages/permissions": "0.1.3",
     "@arcubase-packages/print": "0.0.2",
+    "@arcubase-packages/sheet-reader": "0.0.1",
+    "@arcubase-packages/sheet-reader-react": "0.0.1",
     "@arcubase-packages/workflow": "0.1.3",
     "@noble/hashes": "2.5.1",
     "arcubase": "0.1.28",

@@ -62,6 +62,27 @@ try {
   await p.getByPlaceholder(/搜索工单/).fill("GD-DEMO");
   await p.keyboard.press("Tab");
   await shoot(p, "progress");
+  await button(p, "导入").click();
+  const dialog = p.getByRole("dialog");
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: "车间生产计划.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      [
+        "工单编号,产品编号,计划数,产品名称,生产班组",
+        ...[260, 120, 80, 150, 300, 240, 100, 180].map(
+          (qty, i) =>
+            `GD-202612-00${i + 1},${i % 2 ? "BCP001" : "CP001"},${qty},${i % 2 ? "半成品A" : "成品A"},${i % 2 ? "机加工组" : "装配组"}`,
+        ),
+      ].join("\r\n"),
+    ),
+  });
+  await button(dialog, "下一步").click();
+  await dialog.getByText(/已映射 3 列/).waitFor();
+  await shoot(p, "import");
+  await button(dialog, "取消").click();
+  await button(p, "放弃").click();
+  await dialog.waitFor({ state: "hidden" });
   await button(row(p, "GD-DEMO-09"), "查看").click();
   await button(p, "生产履历").waitFor();
   await shoot(p, "detail");

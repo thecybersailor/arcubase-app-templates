@@ -1,3 +1,6 @@
+import { defineSheet, field } from "@arcubase-packages/sheet-reader";
+import { SheetReader } from "@arcubase-packages/sheet-reader-react";
+import "@arcubase-packages/sheet-reader-react/styles.css";
 import { Label } from "./components/ui/label";
 import { Input } from "./components/ui/input";
 import { SelectField, Choice } from "./components/select-field";
@@ -179,60 +182,82 @@ function Create(p: Props & { close: () => void }) {
   );
 }
 
-function ImportOrders({ run, data: d, close }: Props & { close: () => void }) {
-  const [error, setError] = useState(""),
-    [file, setFile] = useState<File>();
-  const header = ["工单编号", "产品编号", "计划数"];
+const orderSheet = defineSheet({
+  fields: {
+    no: field.string("工单编号"),
+    code: field.string("产品编号"),
+    // Preserve the exact decimal text expected by the production mutation.
+    planQty: field.string("计划数"),
+  },
+});
+const orderImport = {
+  ...orderSheet,
+  async open(file: File, options: { signal: AbortSignal }) {
+    if (file.size > 10 * 1024 * 1024) throw Error("文件大小不能超过 10 MB");
+    return orderSheet.open(file, options);
+  },
+};
+
+function ImportOrders({ run, data }: Props) {
   return (
-    <Modal title="批量导入工单" close={close}>
-      <form
-        className="stack"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (!file) return;
-          try {
-            if (file.size > 10 * 1024 * 1024) throw Error("文件超出 10MB");
-            const [first, ...rows] = (await file.text())
-              .trim()
-              .split(/\r?\n/)
-              .map((line) =>
-                line.split(",").map((x) => x.trim().replace(/^"|"$/g, "")),
+    <SheetReader
+      schema={orderImport}
+      locale="zh-CN"
+      title="批量导入工单"
+      instructions={
+        <>
+          <p>
+            选择 XLSX 或 CSV 文件（不超过 10 MB），每次可导入 1 至 100
+            张工单。请确认产品已设置默认工艺路线。
+          </p>
+          <Button
+            variant="link"
+            type="button"
+            onClick={() =>
+              csv("导入工单模板", [
+                Object.values(orderSheet.fields).map((f) => f.label),
+              ])
+            }
+          >
+            下载 CSV 模板
+          </Button>
+        </>
+      }
+      onConfirm={async (sheet) => {
+        const orders = [];
+        const seen = new Set<string>();
+        for await (const rows of sheet.batches(101)) {
+          if (orders.length + rows.length > 100)
+            throw Error("单次最多导入 100 张工单");
+          for (const { data: row, rowNumber } of rows) {
+            const no = row.no?.trim();
+            const code = row.code?.trim();
+            const planQty = row.planQty?.trim();
+            const prefix = "第 " + rowNumber + " 行：";
+            if (!no || !code || !planQty)
+              throw Error(
+                prefix + "请检查工单编号、产品编号和计划数的映射与内容",
               );
-            if (first.join() !== header.join() || !rows.length)
-              throw Error("请按模板填写并上传 CSV");
-            const orders = rows.map(([no, code, planQty], i) => {
-              const product = d.items.find((x) => x.code === code);
-              if (!product || !no || !planQty)
-                throw Error("第 " + (i + 2) + " 行产品不存在或缺少必填字段");
-              return { no, itemId: product._id, planQty };
-            });
-            await run("createOrder", { orders });
-            close();
-          } catch (err) {
-            setError(String(err));
+            if (seen.has(no)) throw Error(prefix + "工单编号重复：" + no);
+            seen.add(no);
+            if (!/^\d+(?:\.\d+)?$/.test(planQty) || !/[1-9]/.test(planQty))
+              throw Error(prefix + "计划数必须为正数");
+            const product = data.items.find(
+              (item) => item.code === code && item.active,
+            );
+            if (!product) throw Error(prefix + "产品不存在或已停用：" + code);
+            orders.push({ no, itemId: product._id, planQty });
           }
-        }}
-      >
-        <p>按工单编号、产品编号、计划数三列导入，产品需已设置默认工艺路线。</p>
-        <Button
-          variant="outline"
-          type="button"
-          onClick={() => csv("导入工单模板", [header])}
-        >
-          下载 CSV 模板
-        </Button>
-        <Input
-          type="file"
-          required
-          accept=".csv"
-          onChange={(e) => setFile(e.target.files?.[0])}
-        />
-        {error && <p className="danger">{error}</p>}
-        <Button variant="default" className="primary">
-          确认导入
-        </Button>
-      </form>
-    </Modal>
+        }
+        if (!orders.length) throw Error("请选择包含工单数据的工作表");
+        await run("createOrder", { orders });
+      }}
+    >
+      <Button variant="outline">
+        <Upload />
+        导入
+      </Button>
+    </SheetReader>
   );
 }
 const verbs: Record<string, string> = {
@@ -480,7 +505,7 @@ export default function Orders(p: Props) {
     [status, setStatus] = useState(""),
     [q, search] = useState(""),
     [sort, setSort] = useState("最新创建"),
-    [show, setShow] = useState(""),
+    [creating, setCreating] = useState(false),
     [selected, select] = useState<string[]>([]),
     [over, filter] = useState(false);
   const detail = byId(d.workOrders, path.split("/")[3]);
@@ -536,15 +561,12 @@ export default function Orders(p: Props) {
           <Button
             variant="default"
             className="primary"
-            onClick={() => setShow("create")}
+            onClick={() => setCreating(true)}
           >
             <Plus />
             创建工单
           </Button>
-          <Button variant="outline" onClick={() => setShow("import")}>
-            <Upload />
-            导入
-          </Button>
+          <ImportOrders {...p} />
         </>
       )}
       {!!selected.length && (
@@ -592,8 +614,7 @@ export default function Orders(p: Props) {
   );
   return (
     <div className={mobile ? "mobile-orders stack" : "panel stack order-list"}>
-      {show === "create" && <Create {...p} close={() => setShow("")} />}
-      {show === "import" && <ImportOrders {...p} close={() => setShow("")} />}
+      {creating && <Create {...p} close={() => setCreating(false)} />}
       {!mobile && (
         <div className="tabs">
           {["全部工单", "执行工单", "加急单"].map((t) => (
