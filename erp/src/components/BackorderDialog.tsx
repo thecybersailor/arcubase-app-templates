@@ -50,12 +50,17 @@ export function BackorderDialog({ no, rows, close, validate }: Props) {
           </Button>
           <Button
             disabled={request.busy}
+            loading={request.action === "cancel"}
             variant="secondary"
             onClick={() => validate("cancel")}
           >
             {t("不创建欠单")}
           </Button>
-          <Button disabled={request.busy} onClick={() => validate("create")}>
+          <Button
+            loading={request.action === "create"}
+            disabled={request.busy}
+            onClick={() => validate("create")}
+          >
             {t("创建欠单")}
           </Button>
         </DialogFooter>

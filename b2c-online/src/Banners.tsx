@@ -1,3 +1,4 @@
+import { usePendingAction, LoadingRows } from "./feedback"
 import { useState, useEffect, type FormEvent } from "react"
 import type { Context, Doc } from "./ui"
 import { uploadMedia } from "./lib/productUpload"
@@ -18,9 +19,9 @@ function local(ts?: number) {
 }
 export function Banners({ call, context, zh }: Props) {
   const t = (en: string, cn: string) => (zh ? cn : en)
-  const [rows, set] = useState<Doc<"banners">[]>([])
+  const [rows, set] = useState<Doc<"banners">[]>()
   const [edit, select] = useState<Doc<"banners"> | "new">()
-  const [busy, lock] = useState(false)
+  const { busy, pending, begin, finish } = usePendingAction()
   const [error, fail] = useState(false)
   const record = edit === "new" ? undefined : edit
   async function load() {
@@ -29,17 +30,17 @@ export function Banners({ call, context, zh }: Props) {
   useEffect(() => {
     void load().catch(() => fail(true))
   }, [call])
-  async function run(action: () => Promise<unknown>) {
-    lock(true)
+  async function run(key: string, action?: () => Promise<unknown>) {
+    if (!begin(key)) return
     fail(false)
     try {
-      await action()
+      if (action) await action()
       await load()
       select(undefined)
     } catch {
       fail(true)
     } finally {
-      lock(false)
+      finish()
     }
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -47,7 +48,7 @@ export function Banners({ call, context, zh }: Props) {
     const data = new FormData(e.currentTarget)
     const field = (key: string) => String(data.get(key) ?? "").trim()
     const timestamp = (key: string) => (field(key) ? new Date(field(key)).getTime() : undefined)
-    await run(async () => {
+    await run("save", async () => {
       const file = data.get("image") as File
       const photo = file.size ? (await uploadMedia(context.run, file)).url : field("photo")
       await call("experience.saveBanner", {
@@ -64,6 +65,22 @@ export function Banners({ call, context, zh }: Props) {
       })
     })
   }
+  if (!rows)
+    return error ? (
+      <div role="alert">
+        {t("Could not load banners.", "横幅加载失败。")}
+        <Button
+          variant="link"
+          disabled={busy}
+          aria-busy={pending === "retry"}
+          onClick={() => void run("retry")}
+        >
+          {t("Retry", "重试")}
+        </Button>
+      </div>
+    ) : (
+      <LoadingRows />
+    )
   return (
     <div className="grid gap-4">
       {error && (
@@ -87,11 +104,19 @@ export function Banners({ call, context, zh }: Props) {
             </label>
             <label>
               {t("Link label", "按钮文字")}
-              <Input required name="label" defaultValue={record?.label ?? t("Shop now", "立即选购")} />
+              <Input
+                required
+                name="label"
+                defaultValue={record?.label ?? t("Shop now", "立即选购")}
+              />
             </label>
             <label>
               {t("Destination", "目标页面")}
-              <select className="block w-full border rounded-md h-9" name="url" defaultValue={record?.url}>
+              <select
+                className="block w-full border rounded-md h-9"
+                name="url"
+                defaultValue={record?.url}
+              >
                 <option value="/collections/all">{t("All products", "全部商品")}</option>
                 {context.data.collections
                   .filter((c) => c.published)
@@ -140,8 +165,15 @@ export function Banners({ call, context, zh }: Props) {
               {t("Published", "已发布")}
             </label>
             <div className="flex gap-3">
-              <Button disabled={busy}>{t("Save", "保存")}</Button>
-              <Button variant="outline" type="button" disabled={busy} onClick={() => select(undefined)}>
+              <Button disabled={busy} aria-busy={pending === "save"}>
+                {t("Save", "保存")}
+              </Button>
+              <Button
+                variant="outline"
+                type="button"
+                disabled={busy}
+                onClick={() => select(undefined)}
+              >
                 {t("Cancel", "取消")}
               </Button>
             </div>
@@ -156,11 +188,17 @@ export function Banners({ call, context, zh }: Props) {
                 "没有在展示期内的已发布横幅时，店铺展示主题默认横幅。",
               )}
             </p>
-            <Button onClick={() => select("new")}>{t("Add banner", "新增横幅")}</Button>
+            <Button disabled={busy} onClick={() => select("new")}>
+              {t("Add banner", "新增横幅")}
+            </Button>
           </div>
           {rows.map((b) => (
             <Card key={b._id} className="pad flex flex-row flex-wrap gap-4 items-center">
-              <img src={publicMediaUrl(b.photo)} alt="" className="w-36 aspect-video object-cover rounded" />
+              <img
+                src={publicMediaUrl(b.photo)}
+                alt=""
+                className="w-36 aspect-video object-cover rounded"
+              />
               <div className="grow">
                 <strong>
                   {String(b.position)} · {b.title}
@@ -176,10 +214,11 @@ export function Banners({ call, context, zh }: Props) {
               </Button>
               <Button
                 variant="ghost"
+                aria-busy={pending === b._id}
                 disabled={busy}
                 onClick={() => {
                   if (confirm(t("Remove banner?", "确定删除此横幅？")))
-                    void run(() => call("experience.removeBanner", { id: b._id }))
+                    void run(b._id, () => call("experience.removeBanner", { id: b._id }))
                 }}
               >
                 {t("Remove", "删除")}

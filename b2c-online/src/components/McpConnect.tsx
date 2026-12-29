@@ -1,3 +1,4 @@
+import { usePendingAction, LoadingRows } from "../feedback";
 import { UserMenu } from "./UserMenu.js";
 import { useEffect, useState } from "react";
 import type { ServiceClient } from "@arcubase-packages/auth-service-ts";
@@ -59,7 +60,7 @@ function Connection({
   const address = base + "/mcp";
   const [client, setClient] = useState<Client>();
   const [grants, setGrants] = useState<Grant[]>();
-  const [busy, setBusy] = useState(false);
+  const { busy, pending, begin, finish } = usePendingAction();
   const [error, setError] = useState("");
   const [manage, setManage] = useState(false);
   const [copied, setCopied] = useState("");
@@ -107,8 +108,7 @@ function Connection({
   }, [request, userId, authClient, manage]);
 
   async function decide(action: "approve" | "deny") {
-    if (!client || request === null || busy) return;
-    setBusy(true);
+    if (!client || request === null || !begin(action)) return;
     try {
       const { redirectUri } = await post({ action, request });
       const expected = new URL(client.redirectUri);
@@ -130,11 +130,12 @@ function Connection({
     } catch {
       setError(t("Authorization failed. Reconnect from your MCP client."));
       setClient(undefined);
+      finish();
     }
   }
 
   async function revoke(id: string) {
-    setBusy(true);
+    if (!begin(id)) return;
     setError("");
     try {
       await post({ action: "revoke", id });
@@ -142,17 +143,20 @@ function Connection({
     } catch {
       setError(t("Could not revoke access. Reload the page."));
     } finally {
-      setBusy(false);
+      finish();
     }
   }
 
   async function copy(name: string, config: string) {
+    if (!begin(name)) return;
     setError("");
     try {
       await navigator.clipboard.writeText(config);
       setCopied(name);
     } catch {
       setError(t("Select and copy the configuration manually."));
+    } finally {
+      finish();
     }
   }
 
@@ -180,11 +184,7 @@ function Connection({
               {error}
             </p>
           )}
-          {!client && !error && (
-            <p role="status" className="text-center">
-              {t("Verifying request…")}
-            </p>
-          )}
+          {!client && !error && <LoadingRows label={t("Verifying request…")} />}
           {client && (
             <Card className="block gap-0 p-5 sm:p-7">
               <div className="flex items-center gap-4">
@@ -261,7 +261,8 @@ function Connection({
                 <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:justify-end">
                   <Button
                     data-testid="mcp-deny"
-                    className="rounded-full"
+                    aria-busy={pending === "deny"}
+                    className="min-w-0 px-2"
                     disabled={busy}
                     variant="outline"
                     onClick={() => decide("deny")}
@@ -270,7 +271,8 @@ function Connection({
                   </Button>
                   <Button
                     data-testid="mcp-approve"
-                    className="rounded-full bg-neutral-900 text-white hover:bg-neutral-800"
+                    aria-busy={pending === "approve"}
+                    className="min-w-0 px-2 bg-neutral-900 text-white hover:bg-neutral-800"
                     disabled={busy}
                     onClick={() => decide("approve")}
                   >
@@ -313,6 +315,8 @@ function Connection({
               </h2>
               <Button
                 data-testid={"mcp-copy-" + name}
+                aria-busy={pending === name}
+                disabled={busy}
                 variant="outline"
                 size="sm"
                 onClick={() => copy(name, code)}
@@ -335,7 +339,7 @@ function Connection({
           <summary className="mb-3 cursor-pointer font-medium">
             {t("Manage my authorizations")}
           </summary>
-          {!grants && !error && <p role="status">{t("Loading…")}</p>}
+          {!grants && !error && <LoadingRows />}
           {grants && (
             <Card className="block gap-0 divide-y px-5">
               <h2 className="py-4 font-semibold">{t("Authorized clients")}</h2>
@@ -366,6 +370,7 @@ function Connection({
                   </div>
                   <Button
                     data-testid="mcp-revoke"
+                    aria-busy={pending === grant.id}
                     variant="outline"
                     disabled={busy}
                     onClick={() => revoke(grant.id)}

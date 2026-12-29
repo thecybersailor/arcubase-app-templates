@@ -1,3 +1,4 @@
+import { AsyncForm } from "./components/async-action";
 import { useI18n } from "./i18n";
 import { Button } from "./components/ui/button";
 import { Badge } from "./components/ui/badge";
@@ -153,11 +154,13 @@ function Quality({ data: d, run, go, path }: Props) {
       </Panel>
       {open && (
         <Modal title={tr("新增质检")} close={() => set(false)}>
-          <form
+          <AsyncForm
             className="stack"
             onSubmit={(e) => {
-              e.preventDefault();
-              run("inspect", Object.fromEntries(new FormData(e.currentTarget)))
+              return run(
+                "inspect",
+                Object.fromEntries(new FormData(e.currentTarget)),
+              )
                 .then(() => set(false))
                 .catch(() => {});
             }}
@@ -263,7 +266,7 @@ function Quality({ data: d, run, go, path }: Props) {
             <Button variant="default" className="primary">
               {tr("保存质检记录")}
             </Button>
-          </form>
+          </AsyncForm>
         </Modal>
       )}
     </div>
@@ -392,11 +395,10 @@ function Outsource({ data: d, run }: Props) {
           title={send ? tr("委外发料") : tr("委外收货")}
           close={() => set("")}
         >
-          <form
+          <AsyncForm
             className="stack"
             onSubmit={(e) => {
-              e.preventDefault();
-              run(action, {
+              return run(action, {
                 ...Object.fromEntries(new FormData(e.currentTarget)),
                 outsourceOrderId: row?._id,
                 operationId: op,
@@ -505,7 +507,7 @@ function Outsource({ data: d, run }: Props) {
             <Button variant="default" disabled={!current} className="primary">
               {send ? tr("确认发料") : tr("确认收货")}
             </Button>
-          </form>
+          </AsyncForm>
         </Modal>
       )}
     </div>
@@ -574,14 +576,17 @@ function InventoryPost({ data: d, go, run }: Props) {
       }),
   );
   if (!has(d, "warehouse"))
-    return <Panel>{tr("需要仓管权限才能办理库存过账。")}</Panel>;
+    return (
+      <Panel>
+        <p>{tr("需要仓管权限才能办理库存过账。")}</p>
+      </Panel>
+    );
   return (
     <PagePanel title={tr("库存过账")}>
-      <form
+      <AsyncForm
         className="stack"
         onSubmit={(e) => {
-          e.preventDefault();
-          run("stock", {
+          return run("stock", {
             itemId: item,
             warehouseId: wh,
             bizType: biz,
@@ -763,7 +768,7 @@ function InventoryPost({ data: d, go, run }: Props) {
             <ArrowRight />
           </Button>
         </div>
-      </form>
+      </AsyncForm>
     </PagePanel>
   );
 }

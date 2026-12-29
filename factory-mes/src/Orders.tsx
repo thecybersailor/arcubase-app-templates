@@ -1,3 +1,8 @@
+import {
+  AsyncForm,
+  AsyncButton,
+  usePendingAction,
+} from "./components/async-action";
 import { appEn } from "./locales/app";
 import { errorMessage } from "./locales/messages";
 import { useI18n } from "./i18n";
@@ -58,17 +63,15 @@ function Create(p: Props & { close: () => void }) {
     [qty, setQty] = useState("1");
   const [steps, setSteps] = useState<Step[]>([]),
     [saveTemplate, save] = useState(false);
-  const [saving, busy] = useState(false);
+
   return (
     <Modal title={tr("创建工单")} close={p.close}>
-      <form
+      <AsyncForm
         className="stack"
         onSubmit={async (e) => {
-          e.preventDefault();
-          if (saving) return;
           const f = new FormData(e.currentTarget);
           const val = (k: string) => String(f.get(k) ?? "").trim();
-          busy(true);
+
           try {
             const result = await run("createOrder", {
               itemId,
@@ -85,8 +88,6 @@ function Create(p: Props & { close: () => void }) {
             if (result.id) go("/production/work-orders/" + result.id);
           } catch {
             /* The application displays the server error. */
-          } finally {
-            busy(false);
           }
         }}
       >
@@ -179,12 +180,12 @@ function Create(p: Props & { close: () => void }) {
           <Button
             variant="default"
             className="primary"
-            disabled={!steps.length || saving}
+            disabled={!steps.length}
           >
             {tr("确认创建")}
           </Button>
         </div>
-      </form>
+      </AsyncForm>
     </Modal>
   );
 }
@@ -365,7 +366,7 @@ function Detail(p: Props & { o: Order; mobile: boolean }) {
                   has(d, "supervisor")),
             )
             .map((a) => (
-              <Button
+              <AsyncButton
                 variant="outline"
                 key={a}
                 className={a === "release" ? "primary" : ""}
@@ -392,7 +393,7 @@ function Detail(p: Props & { o: Order; mobile: boolean }) {
                     ? tr("取消加急")
                     : tr("加急")
                   : tr(verbs[a])}
-              </Button>
+              </AsyncButton>
             ))}
         </div>
       </div>
@@ -538,6 +539,7 @@ export default function Orders(p: Props) {
   const { t: tr } = useI18n();
 
   const ask = useAsk();
+  const batch = usePendingAction();
   const { data: d, path, go, run } = p;
   const mobile = path.startsWith("/m/"),
     base = mobile ? "/m/work-orders" : "/production/work-orders";
@@ -663,24 +665,28 @@ export default function Orders(p: Props) {
             <SelectField
               aria-label={tr("批量操作")}
               value=""
-              onValueChange={async (next) => {
-                const key = next;
-                if (
-                  key &&
-                  (await ask(
-                    tr("确认对 {count} 张工单执行{action}？", {
-                      count: selected.length,
-                      action: tr(verbs[key]),
-                    }),
-                  ))
-                ) {
-                  await run(key, { workOrderIds: selected })
-                    .then(() => select([]))
-                    .catch(() => {});
-                }
-              }}
+              disabled={batch.pending}
+              onValueChange={(key) =>
+                batch.perform(async () => {
+                  if (
+                    key &&
+                    (await ask(
+                      tr("确认对 {count} 张工单执行{action}？", {
+                        count: selected.length,
+                        action: tr(verbs[key]),
+                      }),
+                    ))
+                  ) {
+                    await run(key, { workOrderIds: selected })
+                      .then(() => select([]))
+                      .catch(() => {});
+                  }
+                })
+              }
             >
-              <Choice value="">{tr("批量操作")}</Choice>
+              <Choice value="">
+                {batch.pending ? tr("正在提交…") : tr("批量操作")}
+              </Choice>
               {Object.entries(verbs).map(([k, v]) => (
                 <Choice value={k} key={k}>
                   {tr(v)}
@@ -783,7 +789,7 @@ export default function Orders(p: Props) {
             [
               "计划结束时间",
               (o) => (
-                <span className={late(o) ? "danger" : ""}>
+                <span className={late(o) ? "order-due danger" : "order-due"}>
                   {date(o.planEnd)} {late(o) && tr("逾期")}
                 </span>
               ),

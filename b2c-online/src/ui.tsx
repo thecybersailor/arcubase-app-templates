@@ -1,3 +1,4 @@
+import { usePendingAction } from "./feedback";
 import { publicMediaUrl } from "./lib/media";
 import { Badge as StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -261,24 +262,23 @@ export function Action({
   danger?: boolean;
 }) {
   const { t, errorText } = useI18n();
-  const [busy, setBusy] = useState(false);
+  const { busy, begin, finish } = usePendingAction();
   const [error, setError] = useState("");
   const keys = useRef(new Map<string, string>());
   return (
     <form
       onSubmit={async (e) => {
         e.preventDefault();
-        if (busy) return;
-        const form = e.currentTarget;
-        const input = new FormData(form);
-        const signature = JSON.stringify([...input]);
-        const key =
-          keys.current.get(signature) ??
-          Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
-        keys.current.set(signature, key);
-        setBusy(true);
+        if (!begin()) return;
         setError("");
         try {
+          const form = e.currentTarget;
+          const input = new FormData(form);
+          const signature = JSON.stringify([...input]);
+          const key =
+            keys.current.get(signature) ??
+            Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+          keys.current.set(signature, key);
           const result = await submit(
             (name) => String(input.get(name) ?? "").trim(),
             key,
@@ -299,7 +299,7 @@ export function Action({
         } catch (e) {
           setError(e instanceof Error ? e.message : "Unable to save changes.");
         } finally {
-          setBusy(false);
+          finish();
         }
       }}
     >
@@ -309,6 +309,7 @@ export function Action({
         <Button
           type="submit"
           disabled={busy}
+          aria-busy={busy}
           variant={danger ? "destructive" : "default"}
         >
           {t(busy ? "Saving…" : label)}

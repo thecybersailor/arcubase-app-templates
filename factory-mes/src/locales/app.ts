@@ -67,6 +67,7 @@ export const appEn = {
   全部工单: "All orders",
   电脑版: "Desktop",
   退出登录: "Sign out",
+  "退出失败，请重试。": "Sign-out failed. Please retry.",
   生产管理系统: "Production",
   系统: "System",
   移动端: "Mobile",

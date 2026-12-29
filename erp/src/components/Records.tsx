@@ -2,6 +2,7 @@ import { useI18n } from "../i18n.js";
 import { useRef, useLayoutEffect, type ReactNode } from "react";
 import {
   ArrowRight,
+  LoaderCircle,
   AlertCircle,
   CircleCheck,
   Search,
@@ -36,7 +37,8 @@ import {
   EmptyTitle,
   EmptyDescription,
 } from "./ui/empty.js";
-import { Skeleton } from "./ui/skeleton.js";
+import { LoadingRows } from "./LoadingRows.js";
+
 import { useWorkspace, titles, emptyFilters } from "../lib/workspace.js";
 import type { Message } from "../lib/useRequest.js";
 import type { ReadState } from "../lib/useView.js";
@@ -192,7 +194,13 @@ export function Feedback() {
     return t(message);
   }
   const { request: r } = useWorkspace();
-  if (r.pending) return <div role="status">{t("正在提交并核对结果…")}</div>;
+  if (r.pending)
+    return (
+      <div className="flex items-center gap-2 py-3" role="status">
+        <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+        {t("正在提交并核对结果…")}
+      </div>
+    );
   if (r.recovery)
     return (
       <Notice kind="warn">
@@ -239,11 +247,7 @@ export function Loading({
       </div>
     </Notice>
   ) : (
-    <div role="status" aria-label={t("加载中")} className="grid gap-3">
-      {[1, 2, 3].map((i) => (
-        <Skeleton key={i} className="h-12 w-full" />
-      ))}
-    </div>
+    <LoadingRows detail={detail} />
   );
 }
 export function useReturnFocus() {
@@ -304,19 +308,25 @@ export function Actions({
   label,
   submit,
   disabled,
+  loading,
 }: {
   label: string;
   submit: () => void;
   disabled?: boolean;
+  loading?: boolean;
 }) {
   const { t } = useI18n();
   const { close, request } = useWorkspace();
   return (
     <div className="actions">
-      <Button variant="outline" onClick={close}>
+      <Button variant="outline" disabled={request.busy} onClick={close}>
         {t("取消")}
       </Button>
-      <Button disabled={request.busy || disabled} onClick={submit}>
+      <Button
+        loading={loading ?? request.pending}
+        disabled={request.busy || disabled}
+        onClick={submit}
+      >
         {label}
       </Button>
     </div>
@@ -442,7 +452,9 @@ export function Records<T>({
         </Toolbar>
         {!id && !creating && !dialog && <Feedback />}
         {!data ? (
-          <Loading state={state} />
+          <div className="p-3 sm:p-5">
+            <Loading state={state} />
+          </div>
         ) : (
           <div
             ref={table}

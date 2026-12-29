@@ -1,3 +1,4 @@
+import { LoadingRows } from "./feedback";
 import { useEffect, useState, useRef } from "react";
 import { Printer, Download, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -194,7 +195,7 @@ function Preview({ request, title }: { request: Props; title: string }) {
               variant="outline"
               size="icon"
               aria-label={t("Previous page")}
-              disabled={page <= 1}
+              disabled={page <= 1 || (!preview && !error)}
               onClick={() => {
                 setError("");
                 setPage(page - 1);
@@ -208,7 +209,7 @@ function Preview({ request, title }: { request: Props; title: string }) {
               variant="outline"
               size="icon"
               aria-label={t("Next page")}
-              disabled={page >= pdf.count}
+              disabled={page >= pdf.count || (!preview && !error)}
               onClick={() => {
                 setError("");
                 setPage(page + 1);
@@ -228,7 +229,7 @@ function Preview({ request, title }: { request: Props; title: string }) {
             alt={t("PDF preview")}
           />
         ) : (
-          !error && <p role="status">{t("Preparing PDF…")}</p>
+          !error && <LoadingRows label={t("Preparing PDF…")} />
         )}
       </div>
       {pdf && (

@@ -63,6 +63,12 @@ import {
   Store,
   Settings,
   ChevronRight,
+  ChevronsLeft,
+  ChevronDown,
+  BriefcaseBusiness,
+  Boxes,
+  UsersRound,
+  Wrench,
   Bot,
   Search,
   MessagesSquare,
@@ -104,34 +110,83 @@ import {
 import { Overview } from "./Overview";
 import "./shell.css";
 
+const navigation = [
+  {
+    title: "Business management",
+    icon: BriefcaseBusiness,
+    links: [
+      ["Home", House],
+      ["Orders", ShoppingBag],
+      ["Returns", Undo2],
+      ["Aftercare", ClipboardCheck],
+      ["Invoices", ReceiptText],
+    ],
+  },
+  {
+    title: "Product management",
+    icon: Boxes,
+    links: [
+      ["Products", Tag],
+      ["Collections", Folder],
+      ["Inventory", Package],
+      ["Reviews", Star],
+    ],
+  },
+  {
+    title: "Customer management",
+    icon: UsersRound,
+    links: [
+      ["Customers", Users],
+      ["Support", MessagesSquare],
+      ["Discounts", BadgePercent],
+      ["Benefits", Gift],
+    ],
+  },
+  {
+    title: "Store performance",
+    icon: ChartNoAxesCombined,
+    links: [
+      ["Finance", Wallet],
+      ["Analytics", ChartNoAxesCombined],
+    ],
+  },
+  {
+    title: "Sales channels",
+    icon: Store,
+    links: [
+      ["Online Store", Store],
+      ["Banners", PanelsTopLeft],
+      ["Content", Files],
+    ],
+  },
+  {
+    title: "Store tools",
+    icon: Wrench,
+    links: [
+      ["Tags", Tag],
+      ["Imports", FileInput],
+      ["Audit log", History],
+      ["Integrations", Plug],
+    ],
+  },
+] as const;
 const menu = [
-  ["Home", House],
-  ["Orders", ShoppingBag],
-  ["Returns", Undo2, "Orders"],
-  ["Aftercare", ClipboardCheck, "Orders"],
-  ["Invoices", ReceiptText, "Orders"],
-  ["Products", Tag],
-  ["Collections", Folder, "Products"],
-  ["Inventory", Package, "Products"],
-  ["Reviews", Star, "Products"],
-  ["Customers", Users],
-  ["Discounts", BadgePercent],
-  ["Benefits", Gift],
-  ["Content", Files],
-  ["Finance", Wallet],
-  ["Analytics", ChartNoAxesCombined],
-  ["Support", MessagesSquare],
-  ["Tags", Tag],
-  ["Imports", FileInput],
-  ["Audit log", History],
-  ["Integrations", Plug],
-  ["Online Store", Store],
-  ["Banners", PanelsTopLeft, "Online Store"],
+  ...navigation.map((group) => group.links).flat(),
   ["Settings", Settings],
   ["MCP", Bot],
 ] as const;
 type Page = (typeof menu)[number][0];
 const warehouse = new Set<Page>(["Home", "Orders", "Products", "Inventory"]);
+function revealCurrentPage(link: HTMLAnchorElement | null) {
+  const list = link?.closest(".ws-scroll");
+  if (!link || !list) return;
+  const bounds = list.getBoundingClientRect();
+  const item = link.getBoundingClientRect();
+  if (item.bottom > bounds.bottom || item.top < bounds.top) {
+    list.scrollTop +=
+      item.top - bounds.top - (list.clientHeight - item.height) / 2;
+  }
+}
 function decode(segment: string) {
   try {
     return decodeURIComponent(segment);
@@ -160,7 +215,19 @@ export function Workspace({
   const [name, rawId, ...extra] = hash.slice(1).split("?")[0].split("/");
   const page = pages.find(([p]) => p === decode(name || "Home"))?.[0];
   const id = rawId == null ? undefined : decode(rawId);
-  const parent = menu.find(([key]) => key === page)?.[2] ?? page;
+  const section = navigation.find((group) =>
+    group.links.some(([key]) => key === page),
+  );
+  const CurrentIcon = pages.find(([key]) => key === page)?.[1];
+  const [closed, setClosed] = useState<string[]>([]);
+  useEffect(() => {
+    if (section)
+      setClosed((prev) =>
+        prev.includes(section.title)
+          ? prev.filter((key) => key !== section.title)
+          : prev,
+      );
+  }, [page, section]);
   const call = useCommerceCall(session);
   const merchantTools = { call, zh: locale === "zh-CN" };
   const [localPanel, setLocalPanel] = useState<Panel | null>(null);
@@ -370,39 +437,76 @@ export function Workspace({
   const sidebar = (
     <>
       <div className="ws-brand identity">
-        <span>
-          <Store size={18} />
-        </span>
+        <svg className="ws-mark" viewBox="0 0 32 32" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M1 26 13 5h7L8 26zm11 0 10-17 9 17h-7l-2.5-5-3 5z"
+          />
+        </svg>
         <div>
           <strong title={shop.name}>{shop.name}</strong>
           <small>{t("Merchant workspace")}</small>
         </div>
+        <button
+          type="button"
+          className="ws-fold"
+          aria-label={t("Collapse sidebar")}
+          aria-expanded
+          onClick={() => collapse(true)}
+        >
+          <ChevronsLeft size={16} />
+        </button>
       </div>
       <nav aria-label={t("Store navigation")}>
-        <div className="ws-scroll ws-group">
-          <p>{t("Business management")}</p>
-          {pages.map(([name, Item, group]) => {
-            if (
-              name === "Settings" ||
-              name === "MCP" ||
-              (group && parent !== group)
-            )
-              return null;
+        <div className="ws-scroll">
+          {navigation.map(({ title, links }) => {
+            const items = links.filter(([key]) =>
+              pages.some(([name]) => key === name),
+            );
+            if (!items.length) return null;
+            const expanded = !closed.includes(title);
             return (
-              <div key={name} className={group ? "ws-sub" : undefined}>
-                {name === "Online Store" && <p>{t("Sales channels")}</p>}
-                <a
-                  href={"#" + encodeURIComponent(name)}
-                  aria-label={t(name)}
-                  aria-current={page === name ? "page" : undefined}
-                  onClick={dismiss}
+              <div key={title} className="ws-group">
+                <button
+                  type="button"
+                  className="ws-group-title"
+                  aria-label={t("{section} navigation", { section: t(title) })}
+                  aria-expanded={expanded}
+                  onClick={() =>
+                    setClosed((prev) =>
+                      expanded
+                        ? [...prev, title]
+                        : prev.filter((key) => key !== title),
+                    )
+                  }
                 >
-                  {!group && <Item />}
-                  <span>{t(name)}</span>
-                  {name === "Orders" && ready > 0 && (
-                    <small aria-hidden>{ready}</small>
-                  )}
-                </a>
+                  {t(title)}
+                  <ChevronDown aria-hidden="true" />
+                </button>
+                {expanded && (
+                  <div className="ws-branches">
+                    {items.map(([name, Item]) => (
+                      <a
+                        key={name}
+                        ref={page === name ? revealCurrentPage : undefined}
+                        href={"#" + encodeURIComponent(name)}
+                        aria-label={t(name)}
+                        aria-current={page === name ? "page" : undefined}
+                        onClick={dismiss}
+                      >
+                        <span className="ws-symbol">
+                          <Item aria-hidden="true" />
+                        </span>
+                        <span>{t(name)}</span>
+                        {name === "Orders" && ready > 0 && (
+                          <span className="ws-count" aria-hidden>
+                            {ready}
+                          </span>
+                        )}
+                      </a>
+                    ))}
+                  </div>
+                )}
               </div>
             );
           })}
@@ -441,30 +545,24 @@ export function Workspace({
       </div>
     </>
   );
-  const section =
-    page === "Online Store"
-      ? "Sales channels"
-      : page === "Settings" || page === "MCP"
-        ? ""
-        : parent === page
-          ? "Business management"
-          : parent;
   return (
     <div className="ws-shell merchant-shell" data-collapsed={collapsed}>
       <aside className="ws-side">{sidebar}</aside>
       <div className="ws-inset">
         <header className="ws-top">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="ws-desktop"
-            aria-expanded={!collapsed}
-            aria-label={t(collapsed ? "Expand sidebar" : "Collapse sidebar")}
-            onClick={() => collapse(!collapsed)}
-          >
-            <PanelLeft />
-          </Button>
+          {collapsed && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="ws-desktop"
+              aria-expanded={!collapsed}
+              aria-label={t("Expand sidebar")}
+              onClick={() => collapse(false)}
+            >
+              <PanelLeft />
+            </Button>
+          )}
           <div className="mobile-nav">
             <Dialog.Root open={drawer} onOpenChange={setDrawer}>
               <Dialog.Trigger asChild>
@@ -500,11 +598,17 @@ export function Workspace({
           <div className="ws-crumb">
             {section && (
               <>
-                <span>{t(section)}</span>
+                <span>
+                  <section.icon size={16} />
+                  {t(section.title)}
+                </span>
                 <ChevronRight size={13} />
               </>
             )}
-            <strong>{invalid ? t("Page unavailable") : label(page!)}</strong>
+            <strong>
+              {CurrentIcon && <CurrentIcon size={16} />}
+              {invalid ? t("Page unavailable") : label(page!)}
+            </strong>
           </div>
           <div
             className="finder"

@@ -1,6 +1,6 @@
 import { UserMenu } from "./UserMenu.js";
 import { useI18n } from "../i18n.js";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   AuthConfig,
   Passkey,
@@ -16,7 +16,8 @@ import { api } from "../../arcubase/_generated/api.js";
 import type { ErpClients } from "../lib/clients.js";
 import App from "../App.js";
 import { Button } from "./ui/button.js";
-import { Skeleton } from "./ui/skeleton.js";
+import { LoadingRows } from "./LoadingRows.js";
+import { runExclusive } from "../lib/runExclusive.js";
 
 export type ActiveSession = Extract<
   FunctionResult<typeof api.session.me>,
@@ -31,27 +32,32 @@ export function AuthGate({
   const { t, locale } = useI18n();
   const { isLoading, isAuthenticated } = useArcubaseAuth();
   const [leaving, setLeaving] = useState(false);
-  const session = useQuery(
-    api.session.me,
-    isAuthenticated && !leaving ? {} : "skip",
-  );
-  async function signOut() {
-    setLeaving(true);
-    history.replaceState(null, "", "/");
-    try {
-      await authClient.signOut();
-    } finally {
-      setLeaving(false);
-    }
+  const signOutLock = useRef(false);
+  const [failed, setFailed] = useState(false);
+  const session = useQuery(api.session.me, isAuthenticated ? {} : "skip");
+  function signOut() {
+    return runExclusive(signOutLock, async () => {
+      setLeaving(true);
+      setFailed(false);
+      try {
+        await authClient.signOut();
+        history.replaceState(null, "", "/");
+      } catch (error) {
+        if (session?.status === "active") throw error;
+        setFailed(true);
+      } finally {
+        setLeaving(false);
+      }
+    });
   }
-  if (leaving || isLoading || (isAuthenticated && !session))
+  if (isLoading || (isAuthenticated && !session))
     return (
       <main
         role="status"
-        className="grid min-h-screen place-content-center gap-3"
+        className="mx-auto flex min-h-screen w-full max-w-lg flex-col justify-center gap-4 p-5"
       >
         <UserMenu />
-        <Skeleton className="h-3 w-52" />
+        <LoadingRows detail />
         {t("正在核验登录身份与岗位权限…")}
       </main>
     );
@@ -74,7 +80,10 @@ export function AuthGate({
             <p role="alert" className="my-5">
               {t("当前账号未绑定有效组织成员或没有可用岗位，请联系管理员。")}
             </p>
-            <Button onClick={signOut}>{t("退出登录")}</Button>
+            {failed && <p role="alert">{t("退出失败，请重试。")}</p>}
+            <Button loading={leaving} onClick={signOut}>
+              {t("退出登录")}
+            </Button>
           </>
         ) : (
           <>

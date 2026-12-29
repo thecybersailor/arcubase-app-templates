@@ -27,7 +27,7 @@ type Recovery = {
 
 export function useRequest(deny: () => void, refresh: () => void) {
   const lookup = useMutation(api.requests.lookup);
-  const [pending, setPending] = useState(false);
+  const [action, setAction] = useState<string>();
   const [recovery, setRecovery] = useState<Recovery>();
   const [error, setError] = useState<Message>("");
   const [message, setMessage] = useState<Message>("");
@@ -48,6 +48,7 @@ export function useRequest(deny: () => void, refresh: () => void) {
     send: (requestId: string) => Promise<Result<T>>,
     success: (data: T) => void,
     targetId?: string,
+    intent: string = operation,
   ) {
     if (locked.current) return;
     locked.current = true;
@@ -56,7 +57,7 @@ export function useRequest(deny: () => void, refresh: () => void) {
     function finish(result: Result<T>) {
       if (!active.current) return;
       locked.current = false;
-      setPending(false);
+      setAction(undefined);
       setRecovery(undefined);
       if (result.ok) {
         refresh();
@@ -69,7 +70,7 @@ export function useRequest(deny: () => void, refresh: () => void) {
     }
     function pause(message: string, retry = false) {
       if (!active.current) return;
-      setPending(false);
+      setAction(undefined);
       let resumed = false;
       const once = (fn: () => void) => () => {
         if (!resumed && active.current) {
@@ -92,7 +93,7 @@ export function useRequest(deny: () => void, refresh: () => void) {
     }
     async function verify() {
       if (!active.current) return;
-      setPending(true);
+      setAction(intent);
       setRecovery(undefined);
       try {
         const result = await lookup({
@@ -116,7 +117,7 @@ export function useRequest(deny: () => void, refresh: () => void) {
       }
     }
     async function execute() {
-      setPending(true);
+      setAction(intent);
       setRecovery(undefined);
       let result: Result<T>;
       try {
@@ -130,8 +131,9 @@ export function useRequest(deny: () => void, refresh: () => void) {
     void execute();
   }
   return {
-    pending,
-    busy: pending || !!recovery,
+    action,
+    pending: !!action,
+    busy: !!action || !!recovery,
     recovery,
     error,
     setError,

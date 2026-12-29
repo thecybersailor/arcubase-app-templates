@@ -1,3 +1,4 @@
+import { Loading, AsyncForm, SubmitButton, Spinner, usePendingAction } from "./feedback.js";
 import { UserMenu } from "./UserMenu.js";
 import { useI18n } from "../i18n.js";
 import { Input } from "./ui/input.js";
@@ -31,7 +32,11 @@ export function AuthGate({
 }: {
   clients: CrmClients;
   onResetLocalState: () => void;
-  children: (session: ActiveSession, onSignOut: () => Promise<void>) => React.ReactNode;
+  children: (
+    session: ActiveSession,
+    onSignOut: () => Promise<void>,
+    signingOut: boolean,
+  ) => React.ReactNode;
 }) {
   const { t, locale } = useI18n();
   const { isLoading, isAuthenticated } = useArcubaseAuth();
@@ -43,24 +48,27 @@ export function AuthGate({
   const [bootError, setBootError] = useState("");
   const [bootPending, setBootPending] = useState(false);
 
-  const handleSignOut = async () => {
-    onResetLocalState();
-    try {
-      await authClient.signOut();
-    } finally {
+  const logout = usePendingAction();
+  const handleSignOut = () =>
+    logout.run(async () => {
       onResetLocalState();
-    }
-  };
+      try {
+        await authClient.signOut();
+      } finally {
+        onResetLocalState();
+      }
+    });
 
   if (isLoading || (isAuthenticated && me === undefined)) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-stone-50">
-        <UserMenu className="absolute top-4 right-4" />
-        <div className="text-center">
-          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-violet-600 border-t-transparent" />
-          <p className="mt-3 text-sm text-stone-500">{t("正在核验登录身份与组织权限…")}</p>
+    return location.pathname === "/mcp-connect" &&
+      new URLSearchParams(location.search).has("request") ? (
+      <main className="grid min-h-dvh place-items-center p-5">
+        <div className="w-full max-w-xl">
+          <Loading variant="form" />
         </div>
-      </div>
+      </main>
+    ) : (
+      <Loading variant="shell" />
     );
   }
 
@@ -103,7 +111,8 @@ export function AuthGate({
             )}
           </p>
           <div className="mt-5 flex justify-center">
-            <Button variant="outline" onClick={() => void handleSignOut()}>
+            <Button variant="outline" disabled={logout.pending} onClick={handleSignOut}>
+              {logout.pending && <Spinner />}
               <LogOut className="h-4 w-4" />
               {t("退出登录")}
             </Button>
@@ -126,7 +135,7 @@ export function AuthGate({
           </div>
 
           {me.canBootstrap ? (
-            <form
+            <AsyncForm
               className="mt-4 space-y-3"
               onSubmit={async (e) => {
                 e.preventDefault();
@@ -170,14 +179,20 @@ export function AuthGate({
               </div>
               {bootError && <p className="text-xs text-rose-600">{t(bootError)}</p>}
               <div className="flex items-center justify-between pt-2">
-                <Button type="button" variant="outline" onClick={() => void handleSignOut()}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={logout.pending || bootPending}
+                  onClick={handleSignOut}
+                >
+                  {logout.pending && <Spinner />}
                   {t("退出登录")}
                 </Button>
-                <Button type="submit" disabled={bootPending}>
+                <SubmitButton disabled={bootPending || logout.pending}>
                   {bootPending ? t("初始化中…") : t("初始化并进入 CRM")}
-                </Button>
+                </SubmitButton>
               </div>
-            </form>
+            </AsyncForm>
           ) : (
             <div className="mt-3 space-y-4">
               <p className="text-sm text-stone-600">
@@ -188,7 +203,8 @@ export function AuthGate({
               <div className="rounded-lg bg-stone-100 px-3 py-2 font-mono text-xs text-stone-700 break-all">
                 {me.identityKey}
               </div>
-              <Button variant="outline" onClick={() => void handleSignOut()}>
+              <Button variant="outline" disabled={logout.pending} onClick={handleSignOut}>
+                {logout.pending && <Spinner />}
                 <LogOut className="h-4 w-4" />
                 {t("切换其他账号")}
               </Button>
@@ -199,5 +215,5 @@ export function AuthGate({
     );
   }
 
-  return <>{children(me as ActiveSession, handleSignOut)}</>;
+  return <>{children(me as ActiveSession, handleSignOut, logout.pending)}</>;
 }

@@ -1,3 +1,4 @@
+import { usePendingAction } from "./feedback";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -84,7 +85,7 @@ export function ContentDetail({ data, id, run }: Context & { id: string }) {
   >(entry?.translations ?? []);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const { busy, pending, begin, finish } = usePendingAction();
   const dirty =
     title !== (entry?.title ?? "") ||
     content !== (entry?.content ?? "") ||
@@ -102,7 +103,11 @@ export function ContentDetail({ data, id, run }: Context & { id: string }) {
         {entry && (
           <AlertDialog>
             <AlertDialogTrigger asChild>
-              <Button variant="outline" disabled={!!linked.length || busy}>
+              <Button
+                variant="outline"
+                aria-busy={pending === "delete"}
+                disabled={!!linked.length || busy}
+              >
                 {t("Delete")}
               </Button>
             </AlertDialogTrigger>
@@ -113,11 +118,18 @@ export function ContentDetail({ data, id, run }: Context & { id: string }) {
                 </AlertDialogTitle>
                 <AlertDialogDescription>{entry.title}</AlertDialogDescription>
               </AlertDialogHeader>
+              {error && <FieldError>{error}</FieldError>}
               <AlertDialogFooter>
-                <AlertDialogCancel>{t("Keep editing")}</AlertDialogCancel>
+                <AlertDialogCancel disabled={busy}>
+                  {t("Keep editing")}
+                </AlertDialogCancel>
                 <AlertDialogAction
-                  onClick={async () => {
-                    setBusy(true);
+                  aria-busy={pending === "delete"}
+                  disabled={busy}
+                  onClick={async (event) => {
+                    event.preventDefault();
+                    if (!begin("delete")) return;
+                    setError("");
                     try {
                       await run(api.admin.deleteContent, {
                         contentId: entry._id,
@@ -132,7 +144,7 @@ export function ContentDetail({ data, id, run }: Context & { id: string }) {
                         ),
                       );
                     } finally {
-                      setBusy(false);
+                      finish();
                     }
                   }}
                 >
@@ -151,7 +163,7 @@ export function ContentDetail({ data, id, run }: Context & { id: string }) {
             <Action
               label="Save"
               submit={async () => {
-                setBusy(true);
+                if (!begin("save")) return;
                 try {
                   await run(api.admin.saveContent, {
                     ...(entry ? { contentId: entry._id } : {}),
@@ -161,7 +173,7 @@ export function ContentDetail({ data, id, run }: Context & { id: string }) {
                   });
                   setDone(true);
                 } finally {
-                  setBusy(false);
+                  finish();
                 }
               }}
             >

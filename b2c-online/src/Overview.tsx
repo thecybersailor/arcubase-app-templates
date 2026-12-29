@@ -1,4 +1,13 @@
-import { Truck, Undo2, Box, ChevronRight } from "lucide-react";
+import {
+  Truck,
+  Undo2,
+  Box,
+  ChevronRight,
+  Wallet,
+  ShoppingBag,
+  Package,
+  ReceiptText,
+} from "lucide-react";
 import EcommerceChart from "./components/ecommerce-chart1";
 import { OrderList, pendingReturn } from "./Orders";
 import { outOfStockCount } from "./Catalog";
@@ -9,6 +18,8 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@/components/ui/native-select";
+
+const metricIcons = [Wallet, ShoppingBag, Package, ReceiptText];
 
 export function Overview(
   ctx: Context & {
@@ -196,12 +207,18 @@ export function Overview(
         </label>
       )}
       <section className="metrics">
-        {metrics.map(([label, value]) => (
-          <div key={label}>
-            <span>{label}</span>
-            <strong>{value}</strong>
-          </div>
-        ))}
+        {metrics.map(([label, value], index) => {
+          const Icon = metricIcons[index];
+          return (
+            <div key={label}>
+              <span>
+                <Icon size={16} aria-hidden="true" />
+                {label}
+              </span>
+              <strong>{value}</strong>
+            </div>
+          );
+        })}
       </section>
       {analytics && (
         <div className="reports">

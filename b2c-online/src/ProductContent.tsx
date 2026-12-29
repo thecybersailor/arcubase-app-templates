@@ -23,8 +23,10 @@ export function MediaFields({
   options,
   run,
   perform,
+  uploading,
 }: Omit<ContentProps, "data"> & {
   run: Context["run"];
+  uploading: boolean;
   perform: (work: () => Promise<void>) => void;
 }) {
   const { t } = useI18n();
@@ -55,6 +57,8 @@ export function MediaFields({
         </FieldLabel>
         <Input
           id="media-upload"
+          disabled={uploading}
+          aria-busy={uploading}
           type="file"
           multiple
           accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm"
@@ -219,10 +223,12 @@ export function CategoryFields({
   definitions,
   edit,
   save,
+  saving,
 }: Omit<ContentProps, "options"> & {
   definitions: DefinitionDraft[];
   edit: (rows: DefinitionDraft[] | undefined) => void;
   save: () => void;
+  saving: boolean;
 }) {
   const { t } = useI18n();
   return (
@@ -288,7 +294,8 @@ export function CategoryFields({
         <Button
           type="button"
           variant="secondary"
-          disabled={!details.category?.trim()}
+          aria-busy={saving}
+          disabled={saving || !details.category?.trim()}
           onClick={save}
         >
           {t("Save category")}

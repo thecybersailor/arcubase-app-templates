@@ -1,7 +1,10 @@
 import * as React from "react";
+import { LoaderCircle } from "lucide-react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 import { Slot } from "radix-ui";
+
+export const Submitting = React.createContext(false);
 
 const buttonVariants = cva(
   "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-all outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -42,11 +45,20 @@ function Button({
   variant = "default",
   size = "default",
   asChild = false,
+  loading = false,
+  children,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean;
+    loading?: boolean;
   }) {
+  const submitting = React.useContext(Submitting);
+  const busy =
+    loading ||
+    (!asChild &&
+      submitting &&
+      (props.type === "submit" || (!props.type && !props.onClick)));
   const Comp = asChild ? Slot.Root : "button";
 
   return (
@@ -56,7 +68,18 @@ function Button({
       data-size={size}
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
-    />
+      disabled={busy || props.disabled}
+      aria-busy={busy || props["aria-busy"]}
+    >
+      {busy && !asChild ? (
+        <>
+          <LoaderCircle aria-hidden className="animate-spin" />
+          {children}
+        </>
+      ) : (
+        children
+      )}
+    </Comp>
   );
 }
 

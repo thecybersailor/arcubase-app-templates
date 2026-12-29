@@ -122,7 +122,11 @@ export function ReturnDialog({
             {t("取消")}
           </Button>
           {positive(left) && (
-            <Button disabled={request.busy} onClick={submit}>
+            <Button
+              disabled={request.busy}
+              loading={request.pending}
+              onClick={submit}
+            >
               {t("生成反向单")}
             </Button>
           )}

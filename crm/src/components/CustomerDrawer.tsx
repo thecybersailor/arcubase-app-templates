@@ -1,3 +1,4 @@
+import { Loading, AsyncForm, SubmitButton, AsyncButton } from "./feedback.js";
 import { useI18n } from "../i18n.js";
 import { Input } from "./ui/input.js";
 import React, { useState } from "react";
@@ -58,7 +59,7 @@ export function CustomerDrawer({
       subtitle={detail ? t("客户 · 负责人：{owner}", { owner: detail.ownerName }) : undefined}
     >
       {!detail ? (
-        <p className="text-sm text-stone-500">{t("正在加载客户详情…")}</p>
+        <Loading variant="form" />
       ) : (
         <div className="space-y-6">
           <div className="flex flex-wrap items-center gap-2">
@@ -113,7 +114,7 @@ export function CustomerDrawer({
               </Button>
             )}
             {canDelete && (
-              <Button
+              <AsyncButton
                 variant="ghost"
                 size="sm"
                 className="text-rose-600 hover:bg-rose-50"
@@ -129,7 +130,7 @@ export function CustomerDrawer({
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 {t("删除客户")}
-              </Button>
+              </AsyncButton>
             )}
           </div>
 
@@ -163,7 +164,7 @@ export function CustomerDrawer({
             </div>
 
             {showContactForm && (
-              <form
+              <AsyncForm
                 className="mb-3 grid grid-cols-2 gap-2 rounded-xl border border-stone-200 bg-stone-50 p-3"
                 onSubmit={async (e) => {
                   e.preventDefault();
@@ -216,11 +217,9 @@ export function CustomerDrawer({
                   >
                     {t("取消")}
                   </Button>
-                  <Button type="submit" size="sm">
-                    {t("保存")}
-                  </Button>
+                  <SubmitButton size="sm">{t("保存")}</SubmitButton>
                 </div>
-              </form>
+              </AsyncForm>
             )}
 
             <div className="space-y-2">
@@ -245,7 +244,8 @@ export function CustomerDrawer({
                     </div>
                   </div>
                   {canWrite && (
-                    <button
+                    <AsyncButton
+                      plain
                       type="button"
                       className="text-stone-400 hover:text-rose-600 cursor-pointer"
                       onClick={async () => {
@@ -258,7 +258,7 @@ export function CustomerDrawer({
                       }}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    </AsyncButton>
                   )}
                 </div>
               ))}
@@ -305,7 +305,7 @@ export function CustomerDrawer({
           {/* Notes */}
           <div>
             <h3 className="mb-2 text-sm font-semibold text-stone-900">{t("客户时间线")}</h3>
-            <form
+            <AsyncForm
               className="mb-3 flex gap-2"
               onSubmit={async (e) => {
                 e.preventDefault();
@@ -329,11 +329,11 @@ export function CustomerDrawer({
                 value={noteText}
                 onChange={(e) => setNoteText(e.target.value)}
               />
-              <Button type="submit" size="sm">
+              <SubmitButton size="sm">
                 <Send className="h-3.5 w-3.5" />
                 {t("发布")}
-              </Button>
-            </form>
+              </SubmitButton>
+            </AsyncForm>
             <div className="space-y-2">
               {detail.notes.map((n) => (
                 <div

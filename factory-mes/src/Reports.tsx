@@ -1,3 +1,4 @@
+import { AsyncButton } from "./components/async-action";
 import { useI18n } from "./i18n";
 import { Button } from "./components/ui/button";
 import { Label } from "./components/ui/label";
@@ -74,7 +75,7 @@ export function ReportLogs({ data: d, logs, run }: Props & { logs: Log[] }) {
         }),
       )
     )
-      void run(action, { reportLogId: l._id }).catch(() => {});
+      return run(action, { reportLogId: l._id }).catch(() => {});
   };
   return (
     <Table
@@ -82,16 +83,16 @@ export function ReportLogs({ data: d, logs, run }: Props & { logs: Log[] }) {
       title="报工记录"
       actions={
         has(d, "finance") && (
-          <Button
+          <AsyncButton
             variant="outline"
             onClick={async () => {
               if (await ask(tr("按当前工价刷新所有待审批报工记录？")))
-                void run("refreshRates", {}).catch(() => {});
+                return run("refreshRates", {}).catch(() => {});
             }}
           >
             <RefreshCw />
             {tr("刷新待审批工价")}
-          </Button>
+          </AsyncButton>
         )
       }
       cols={[
@@ -123,30 +124,30 @@ export function ReportLogs({ data: d, logs, run }: Props & { logs: Log[] }) {
               <div className="toolbar">
                 {l.approval === "pending" && canApprove(l) && (
                   <>
-                    <Button
+                    <AsyncButton
                       variant="outline"
                       className="link"
                       onClick={() => review("approve", l)}
                     >
                       {tr("通过")}
-                    </Button>
-                    <Button
+                    </AsyncButton>
+                    <AsyncButton
                       variant="outline"
                       className="link"
                       onClick={() => review("reject", l)}
                     >
                       {tr("驳回")}
-                    </Button>
+                    </AsyncButton>
                   </>
                 )}
                 {has(d, "supervisor") && (
-                  <Button
+                  <AsyncButton
                     variant="outline"
                     className="link danger"
                     onClick={() => review("reverse", l)}
                   >
                     {tr("冲销")}
-                  </Button>
+                  </AsyncButton>
                 )}
               </div>
             ),

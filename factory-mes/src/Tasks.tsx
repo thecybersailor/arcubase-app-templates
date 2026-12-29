@@ -1,3 +1,4 @@
+import { AsyncForm, AsyncButton } from "./components/async-action";
 import { useI18n } from "./i18n";
 import { Label } from "./components/ui/label";
 import { SelectField, Choice } from "./components/select-field";
@@ -52,10 +53,9 @@ function Dispatch({
 
   return (
     <Modal title={tr("分配任务 · ") + op.processName} close={close}>
-      <form
+      <AsyncForm
         className="stack"
         onSubmit={async (e) => {
-          e.preventDefault();
           const f = new FormData(e.currentTarget);
           await run("dispatch", {
             operationId: op._id,
@@ -98,7 +98,7 @@ function Dispatch({
         <Button variant="default" className="primary">
           {tr("确认分配")}
         </Button>
-      </form>
+      </AsyncForm>
     </Modal>
   );
 }
@@ -133,13 +133,13 @@ export function TaskActions(p: Props & { op: Operation }) {
         </Button>
       )}
       {live && available && op.claimable && has(d, "operator") && (
-        <Button
+        <AsyncButton
           variant="outline"
           className="link"
           onClick={() => run("claim", { operationId: op._id }).catch(() => {})}
         >
           {tr("领取")}
-        </Button>
+        </AsyncButton>
       )}
       {live && (mine || manager) && (
         <Button
@@ -359,6 +359,7 @@ export function Scanner({ data: d, go }: Props) {
             variant="default"
             className="primary"
             disabled={!station.canSubmit}
+            loading={station.phase === "submitting"}
             onClick={station.submit}
           >
             {tr("进入报工")}
@@ -376,6 +377,7 @@ export function Scanner({ data: d, go }: Props) {
           variant="default"
           className="primary"
           disabled={!station.inputProps.value || station.inputProps.disabled}
+          loading={station.phase === "loading"}
           onClick={() => station.scan(station.inputProps.value)}
         >
           {tr("查询任务")}
@@ -521,7 +523,6 @@ export function Report(p: Props) {
   const ask = useAsk();
   const { data: d, run, go, path } = p;
   const [wage, done] = useState<string>(),
-    [busy, wait] = useState(false),
     [selected, choose] = useState("");
   const op = byId(d.workOrderOperations, path.split("/")[3]);
   const entry = useReportFields(d, op);
@@ -625,38 +626,36 @@ export function Report(p: Props) {
         ) : session ? (
           <div className="toolbar apart">
             {tr("开工于")} {date(session.startedAt)}
-            <Button
+            <AsyncButton
               variant="outline"
               onClick={async () => {
                 const reason = await ask(tr("请填写暂停原因"), tr("暂停原因"));
                 if (reason)
-                  void run("pause", { ...payload, reason }).catch(() => {});
+                  return run("pause", { ...payload, reason }).catch(() => {});
               }}
             >
               {tr("暂停作业")}
-            </Button>
+            </AsyncButton>
           </div>
         ) : (
-          <Button
+          <AsyncButton
             variant="default"
             className="primary"
             onClick={() => run("start", payload).catch(() => {})}
           >
             {tr("开始作业")}
-          </Button>
+          </AsyncButton>
         )}
       </div>
       {allowed &&
         !op.isOutsource &&
         !["done", "locked"].includes(op.status) && (
-          <form
+          <AsyncForm
             className="panel stack report-form"
             onSubmit={async (e) => {
-              e.preventDefault();
-              if (busy) return;
               const f = new FormData(e.currentTarget),
                 get = (k: string) => String(f.get(k) ?? "");
-              wait(true);
+
               try {
                 const r = await run("report", {
                   ...payload,
@@ -669,8 +668,6 @@ export function Report(p: Props) {
                 done(r.wageAmount ?? "0");
               } catch {
                 /* Workspace shows the server response. */
-              } finally {
-                wait(false);
               }
             }}
           >
@@ -710,12 +707,12 @@ export function Report(p: Props) {
             )}
             <Button
               variant="default"
-              disabled={busy || entry.invalid}
+              disabled={entry.invalid}
               className="primary"
             >
-              {busy ? tr("正在提交…") : tr("提交报工")}
+              {tr("提交报工")}
             </Button>
-          </form>
+          </AsyncForm>
         )}
     </div>
   );

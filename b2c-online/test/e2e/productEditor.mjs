@@ -109,6 +109,7 @@ try {
   await click("Save");
   await page.waitForURL(/#Products\/(?!new)/);
   await page.reload();
+  await field("Product title").waitFor();
   assert.deepEqual(
     await page
       .getByRole("button", { name: /^Remove (summer|cotton)$/ })

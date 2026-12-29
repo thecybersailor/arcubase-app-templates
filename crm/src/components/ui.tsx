@@ -94,10 +94,10 @@ export function Sheet({
         {...(!subtitle && { "aria-describedby": undefined })}
       >
         <SheetHeader className="border-b px-5 pr-12">
-          <SheetTitle className="truncate text-lg">{title}</SheetTitle>
+          <SheetTitle className="truncate text-base">{title}</SheetTitle>
           {subtitle && <SheetDescription className="text-xs">{subtitle}</SheetDescription>}
         </SheetHeader>
-        <div className="flex-1 overflow-y-auto p-5">{children}</div>
+        <div className="flex-1 overflow-y-auto bg-muted/70 p-3 sm:p-5">{children}</div>
       </SheetContent>
     </SheetRoot>
   );

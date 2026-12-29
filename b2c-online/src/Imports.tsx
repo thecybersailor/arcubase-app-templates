@@ -1,3 +1,4 @@
+import { usePendingAction } from "./feedback";
 import { useEffect, useRef, useState } from "react";
 import { defineSheet, field } from "@arcubase-packages/sheet-reader";
 import { SheetReader } from "@arcubase-packages/sheet-reader-react";
@@ -53,6 +54,7 @@ function UploadSheet({
   kind,
 }: Pick<Context, "run"> & { kind: ImportTask["kind"] }) {
   const { locale, t, errorText } = useI18n();
+  const upload = usePendingAction();
   const { title, columns, help } = formats[kind];
   const fields = Object.fromEntries(
     Object.entries(columns).map(([key, label]) => [
@@ -84,38 +86,47 @@ function UploadSheet({
           title={t(title)}
           instructions={t(help)}
           onConfirm={async (source) => {
-            const rows: Record<string, string>[] = [];
-            for await (const chunk of source.batches(101)) {
-              if (rows.length + chunk.length > 100)
-                throw Error(t("Import 1 to 100 rows"));
-              for (const { data, rowNumber } of chunk) {
-                const row: Record<string, string> = {};
-                for (const [key, column] of Object.entries(fields)) {
-                  const value = data[key]?.trim() ?? "";
-                  if (!value && key !== "description")
-                    throw Error(
-                      t("Row {row} is missing {field}", {
-                        row: rowNumber,
-                        field: column.label,
-                      }),
-                    );
-                  row[key] = value;
-                }
-                rows.push(row);
-              }
-            }
+            if (!upload.begin()) return;
             try {
-              await run(api.imports.prepare, { kind, rows });
-            } catch (error) {
-              throw Error(
-                errorText(
-                  error instanceof Error ? error.message : "Import failed",
-                ),
-              );
+              const rows: Record<string, string>[] = [];
+              for await (const chunk of source.batches(101)) {
+                if (rows.length + chunk.length > 100)
+                  throw Error(t("Import 1 to 100 rows"));
+                for (const { data, rowNumber } of chunk) {
+                  const row: Record<string, string> = {};
+                  for (const [key, column] of Object.entries(fields)) {
+                    const value = data[key]?.trim() ?? "";
+                    if (!value && key !== "description")
+                      throw Error(
+                        t("Row {row} is missing {field}", {
+                          row: rowNumber,
+                          field: column.label,
+                        }),
+                      );
+                    row[key] = value;
+                  }
+                  rows.push(row);
+                }
+              }
+              try {
+                await run(api.imports.prepare, { kind, rows });
+              } catch (error) {
+                throw Error(
+                  errorText(
+                    error instanceof Error ? error.message : "Import failed",
+                  ),
+                );
+              }
+            } finally {
+              upload.finish();
             }
           }}
         >
-          <Button variant="outline">
+          <Button
+            variant="outline"
+            disabled={upload.busy}
+            aria-busy={upload.busy}
+          >
             <Upload />
             {t("Select file")}
           </Button>
@@ -139,7 +150,8 @@ function UploadSheet({
 
 function Batch({ task, run }: Pick<Context, "run"> & { task: ImportTask }) {
   const { t, locale, errorText } = useI18n();
-  const [busy, setBusy] = useState(false);
+  const { busy, pending, begin, finish } = usePendingAction();
+  const cancel = usePendingAction();
   const [error, setError] = useState("");
   const mounted = useRef(true);
   useEffect(() => {
@@ -152,7 +164,12 @@ function Batch({ task, run }: Pick<Context, "run"> & { task: ImportTask }) {
   const active = ["prepared", "queued", "running"].includes(status);
   async function execute(action: "cancel" | "retry" | "start") {
     setError("");
-    if (action !== "cancel") setBusy(true);
+    if (
+      action === "cancel"
+        ? !cancel.begin()
+        : cancel.isLocked() || !begin(action)
+    )
+      return;
     try {
       if (action === "cancel") await run(api.imports.cancel, { taskId });
       else if (action === "retry") await run(api.imports.retry, { taskId });
@@ -165,7 +182,8 @@ function Batch({ task, run }: Pick<Context, "run"> & { task: ImportTask }) {
     } catch (e) {
       setError(errorText(e instanceof Error ? e.message : "Import failed"));
     } finally {
-      if (action !== "cancel") setBusy(false);
+      if (action === "cancel") cancel.finish();
+      else finish();
     }
   }
   return (
@@ -178,10 +196,19 @@ function Batch({ task, run }: Pick<Context, "run"> & { task: ImportTask }) {
         </small>
         {active ? (
           <>
-            <Button variant="outline" onClick={() => execute("cancel")}>
+            <Button
+              variant="outline"
+              aria-busy={cancel.busy}
+              disabled={cancel.busy}
+              onClick={() => execute("cancel")}
+            >
               {t("Cancel import")}
             </Button>
-            <Button disabled={busy} onClick={() => execute("start")}>
+            <Button
+              aria-busy={pending === "start"}
+              disabled={busy || cancel.busy}
+              onClick={() => execute("start")}
+            >
               {t(
                 busy
                   ? "Importing…"
@@ -196,7 +223,8 @@ function Batch({ task, run }: Pick<Context, "run"> & { task: ImportTask }) {
           status !== "completed" && (
             <Button
               variant="outline"
-              disabled={busy}
+              aria-busy={pending === "retry"}
+              disabled={busy || cancel.busy}
               onClick={() => execute("retry")}
             >
               {t("Prepare retry")}

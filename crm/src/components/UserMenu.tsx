@@ -1,4 +1,5 @@
-import { Check, Languages, LogOut, UserRound } from "lucide-react";
+import { Spinner } from "./feedback.js";
+import { ChevronsUpDown, Check, Languages, LogOut, UserRound } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { useI18n } from "../i18n.js";
 import { languages } from "../locales/index.js";
@@ -12,25 +13,30 @@ type Props = {
   logoutDisabled?: boolean;
 };
 
-export function UserMenu({
-  user,
-  role,
-  className,
-  onLogout,
-  logoutDisabled,
-}: Props) {
+export function UserMenu({ user, role, className, onLogout, logoutDisabled }: Props) {
   const { locale, t, change } = useI18n();
   const label = user ? t("用户菜单，{user}", { user }) : t("用户菜单");
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
         {role !== undefined && user ? (
-          <button type="button" className="ws-user" aria-label={label}>
+          <button
+            type="button"
+            disabled={logoutDisabled}
+            aria-busy={logoutDisabled}
+            className="ws-user"
+            aria-label={label}
+          >
             <span>{Array.from(user)[0].toUpperCase()}</span>
             <span>
               <strong title={user}>{user}</strong>
               <small>{role}</small>
             </span>
+            {logoutDisabled ? (
+              <Spinner />
+            ) : (
+              <ChevronsUpDown size={15} className="ml-auto text-muted-foreground" />
+            )}
           </button>
         ) : (
           <Button

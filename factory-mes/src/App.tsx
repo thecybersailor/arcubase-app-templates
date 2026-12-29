@@ -6,6 +6,36 @@ import { McpConnect } from "./components/McpConnect";
 import { AppShell } from "./components/workspace-layout";
 import {
   Factory,
+  Calculator,
+  CalendarDays,
+  ClipboardPenLine,
+  FileText,
+  Handshake,
+  PackagePlus,
+  PackageMinus,
+  ArrowRightLeft,
+  Boxes,
+  BookCheck,
+  ChartColumn,
+  ListChecks,
+  TriangleAlert,
+  Package,
+  Network,
+  Workflow,
+  Route as RouteIcon,
+  Coins,
+  Cog,
+  CircleAlert,
+  ContactRound,
+  MapPin,
+  ChartNoAxesCombined,
+  UsersRound,
+  Banknote,
+  ChartBar,
+  ListFilter,
+  Timer,
+  Monitor,
+  Clock,
   LayoutDashboard,
   ShoppingCart,
   PackageCheck,
@@ -33,7 +63,7 @@ import { Inventory, Reports, Board, Overview } from "./Reports";
 import "./index.css";
 import Kiosk from "./Kiosk";
 
-type NavGroup = [string, LucideIcon, [string, string][]];
+type NavGroup = [string, LucideIcon, [string, string, LucideIcon?][]];
 const sections: [string, NavGroup[]][] = [
   [
     "业务管理",
@@ -45,34 +75,34 @@ const sections: [string, NavGroup[]][] = [
         "生产管理",
         ClipboardList,
         [
-          ["/production/plans", "生产计划"],
-          ["/production/mrp", "需求计算"],
-          ["/production/work-orders", "工单"],
-          ["/production/tasks", "任务"],
-          ["/kiosk", "工控工作站"],
-          ["/production/reports", "报工"],
-          ["/production/schedule", "排产"],
-          ["/production/outsource", "委外"],
+          ["/production/plans", "生产计划", CalendarDays],
+          ["/production/mrp", "需求计算", Calculator],
+          ["/production/work-orders", "工单", FileText],
+          ["/production/tasks", "任务", ListChecks],
+          ["/kiosk", "工控工作站", MonitorCog],
+          ["/production/reports", "报工", ClipboardPenLine],
+          ["/production/schedule", "排产", Clock],
+          ["/production/outsource", "委外", Handshake],
         ],
       ],
       [
         "库存管理",
         Warehouse,
         [
-          ["/inventory/in", "入库单"],
-          ["/inventory/out", "出库单"],
-          ["/inventory/ledger", "库存收发明细"],
-          ["/inventory/balance", "库存余额"],
-          ["/inventory/summary", "进销存汇总"],
-          ["/inventory/post", "库存过账"],
+          ["/inventory/in", "入库单", PackagePlus],
+          ["/inventory/out", "出库单", PackageMinus],
+          ["/inventory/ledger", "库存收发明细", ArrowRightLeft],
+          ["/inventory/balance", "库存余额", Boxes],
+          ["/inventory/summary", "进销存汇总", ChartColumn],
+          ["/inventory/post", "库存过账", BookCheck],
         ],
       ],
       [
         "质量管理",
         ShieldCheck,
         [
-          ["/quality/inspections", "质检记录"],
-          ["/quality/defects", "不良处理"],
+          ["/quality/inspections", "质检记录", ClipboardCheck],
+          ["/quality/defects", "不良处理", TriangleAlert],
         ],
       ],
     ],
@@ -84,38 +114,38 @@ const sections: [string, NavGroup[]][] = [
         "基础数据",
         Database,
         [
-          ["/master/items", "产品与物料"],
-          ["/master/boms", "物料清单"],
-          ["/master/processes", "工序"],
-          ["/master/routings", "工艺路线"],
-          ["/master/rates", "工价配置"],
-          ["/master/lines", "产线与机台"],
-          ["/master/defect-reasons", "不良原因"],
-          ["/master/partners", "往来单位"],
-          ["/master/warehouses", "仓库"],
+          ["/master/items", "产品与物料", Package],
+          ["/master/boms", "物料清单", Network],
+          ["/master/processes", "工序", Workflow],
+          ["/master/routings", "工艺路线", RouteIcon],
+          ["/master/rates", "工价配置", Coins],
+          ["/master/lines", "产线与机台", Cog],
+          ["/master/defect-reasons", "不良原因", CircleAlert],
+          ["/master/partners", "往来单位", ContactRound],
+          ["/master/warehouses", "仓库", MapPin],
         ],
       ],
       [
         "报表",
         ChartPie,
         [
-          ["/reports/output", "产量统计"],
-          ["/reports/performance", "员工绩效"],
-          ["/reports/wages", "工资报表"],
-          ["/reports/defects/distribution", "不良品项分布"],
-          ["/reports/defects/summary", "不良品项汇总"],
-          ["/reports/defects/detail", "不良品项明细"],
-          ["/reports/production", "生产报表"],
-          ["/reports/wip", "在制品报表"],
-          ["/reports/attendance", "工序作业记录"],
+          ["/reports/output", "产量统计", ChartNoAxesCombined],
+          ["/reports/performance", "员工绩效", UsersRound],
+          ["/reports/wages", "工资报表", Banknote],
+          ["/reports/defects/distribution", "不良品项分布", ChartPie],
+          ["/reports/defects/summary", "不良品项汇总", ChartBar],
+          ["/reports/defects/detail", "不良品项明细", ListFilter],
+          ["/reports/production", "生产报表", Factory],
+          ["/reports/wip", "在制品报表", Boxes],
+          ["/reports/attendance", "工序作业记录", Timer],
         ],
       ],
       [
         "车间看板",
         MonitorCog,
         [
-          ["/board/workshop", "车间大屏"],
-          ["/board/machines", "机台报工时长"],
+          ["/board/workshop", "车间大屏", Monitor],
+          ["/board/machines", "机台报工时长", Clock],
         ],
       ],
       ["打印模板", Printer, [["/settings/print", "打印模板"]]],
@@ -313,7 +343,11 @@ export default function App(
       items: section.flatMap(([name, icon, links]) => {
         const children = links
           .filter(([url]) => showLink(props, url))
-          .map(([href, label]) => ({ href, label: tr(label) }));
+          .map(([href, label, childIcon]) => ({
+            href,
+            label: tr(label),
+            icon: childIcon ?? icon,
+          }));
         if (!children.length) return [];
         return [
           {
@@ -356,7 +390,7 @@ export default function App(
         <div className="mes-shortcuts">
           <Button variant="outline" onClick={() => go("/m/work-orders")}>
             <Smartphone />
-            {tr("移动端")}
+            <span>{tr("移动端")}</span>
           </Button>
         </div>
       }

@@ -1,4 +1,11 @@
-import { Check, Languages, LogOut, UserRound } from "lucide-react";
+import {
+  ChevronsUpDown,
+  Check,
+  Languages,
+  LogOut,
+  LoaderCircle,
+  UserRound,
+} from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { useI18n } from "../i18n.js";
 import { languages } from "../locales/index.js";
@@ -31,6 +38,10 @@ export function UserMenu({
               <strong title={user}>{user}</strong>
               <small>{role}</small>
             </span>
+            <ChevronsUpDown
+              size={15}
+              className="ml-auto text-muted-foreground"
+            />
           </button>
         ) : (
           <Button
@@ -75,8 +86,19 @@ export function UserMenu({
           {onLogout && (
             <>
               <DropdownMenu.Separator className="my-1 h-px bg-stone-200" />
-              <DropdownMenu.Item disabled={logoutDisabled} onSelect={onLogout}>
-                <LogOut size={16} aria-hidden />
+              <DropdownMenu.Item
+                disabled={logoutDisabled}
+                aria-busy={logoutDisabled}
+                onSelect={(event) => {
+                  event.preventDefault();
+                  onLogout();
+                }}
+              >
+                {logoutDisabled ? (
+                  <LoaderCircle className="size-4 animate-spin" aria-hidden />
+                ) : (
+                  <LogOut size={16} aria-hidden />
+                )}
                 {t("退出登录")}
               </DropdownMenu.Item>
             </>

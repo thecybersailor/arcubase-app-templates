@@ -47,6 +47,7 @@ export const catalogZh: Record<string, string> = {
   "Add product": "添加商品",
   "Unsaved changes": "有未保存的更改",
   Discard: "放弃更改",
+  "Uploading…": "正在上传…",
   "Saving…": "正在保存…",
   Save: "保存",
   "Image URL": "图片地址",

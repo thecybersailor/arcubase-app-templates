@@ -1,3 +1,10 @@
+import {
+  Loading,
+  AsyncForm,
+  SubmitButton,
+  AsyncButton,
+  ActionGroup,
+} from "../components/feedback.js";
 import { useI18n } from "../i18n.js";
 import { PageHeader, Panel } from "../components/workspace-layout.js";
 import React, { useState } from "react";
@@ -38,6 +45,7 @@ export function ApprovalsPage({
   const [rejectComment, setRejectComment] = useState("");
 
   if (!canRead) return <DeniedState />;
+  if (inbox === undefined) return <Loading />;
 
   const pending = inbox?.pendingForMe ?? [];
   const mine = inbox?.myRequests ?? [];
@@ -78,7 +86,7 @@ export function ApprovalsPage({
                     {item.data.reason}
                   </p>
                 </div>
-                <div className="flex gap-2">
+                <ActionGroup className="flex gap-2">
                   <Button
                     variant="outline"
                     size="sm"
@@ -90,7 +98,7 @@ export function ApprovalsPage({
                     <X className="h-3.5 w-3.5" />
                     {t("拒绝")}
                   </Button>
-                  <Button
+                  <AsyncButton
                     size="sm"
                     onClick={async () => {
                       try {
@@ -108,8 +116,8 @@ export function ApprovalsPage({
                   >
                     <Check className="h-3.5 w-3.5" />
                     {t("同意转移")}
-                  </Button>
-                </div>
+                  </AsyncButton>
+                </ActionGroup>
               </div>
             ))
           )}
@@ -141,7 +149,7 @@ export function ApprovalsPage({
                 </p>
               </div>
               {item.status === "active" && (
-                <Button
+                <AsyncButton
                   variant="outline"
                   size="sm"
                   onClick={async () => {
@@ -155,7 +163,7 @@ export function ApprovalsPage({
                 >
                   <Undo2 className="h-3.5 w-3.5" />
                   {t("撤回申请")}
-                </Button>
+                </AsyncButton>
               )}
             </div>
           ))
@@ -167,7 +175,7 @@ export function ApprovalsPage({
         onClose={() => setRejectTarget(null)}
         title={t("拒绝转移审批")}
       >
-        <form
+        <AsyncForm
           className="space-y-3 text-sm"
           onSubmit={async (e) => {
             e.preventDefault();
@@ -198,11 +206,9 @@ export function ApprovalsPage({
             <Button type="button" variant="outline" onClick={() => setRejectTarget(null)}>
               {t("取消")}
             </Button>
-            <Button type="submit" variant="destructive">
-              {t("确认拒绝")}
-            </Button>
+            <SubmitButton variant="destructive">{t("确认拒绝")}</SubmitButton>
           </div>
-        </form>
+        </AsyncForm>
       </Modal>
     </>
   );

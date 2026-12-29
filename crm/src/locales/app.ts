@@ -1,4 +1,11 @@
 export const appEn = {
+  预计成交日期: "Expected close date",
+  列表: "List",
+  看板: "Board",
+  各阶段金额占比: "Value by stage",
+  按商机数量平均: "Per opportunity",
+  平均商机金额: "Average deal size",
+  商机总额: "Pipeline value",
   "请在 .env 中配置 {variables}。": "Set {variables} in .env.",
   销售管道: "Sales pipeline",
   线索: "Leads",
@@ -244,9 +251,9 @@ export const appEn = {
   "请选择接收成员…": "Select a recipient…",
   确认分配: "Confirm assignment",
   "正在加载报表…": "Loading reports…",
-  简易报表: "Sales reports",
-  所有统计均严格按当前角色数据范围在服务端实时聚合:
-    "The server calculates these figures in real time using only records your role can access.",
+  销售报表: "Sales reports",
+  按销售阶段和负责人查看商机与赢单情况:
+    "Review opportunities and wins by stage and owner.",
   进行中商机总额: "Open pipeline value",
   "{count} 条商机": "Opportunities: {count}",
   加权预测金额: "Weighted forecast",

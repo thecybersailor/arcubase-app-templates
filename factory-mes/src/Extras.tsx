@@ -1,3 +1,5 @@
+import { LoadingRows } from "./components/loading";
+import { AsyncForm, AsyncButton } from "./components/async-action";
 import { inboxTitle } from "./locales/messages";
 import { useI18n } from "./i18n";
 import { useQuery } from "arcubase/react";
@@ -110,12 +112,12 @@ function Settings({ data: d, run }: Props) {
       <PageHeader title={tr("系统设置")} />
       <Panel className="stack">
         <h2>{tr("工厂与报工规则")}</h2>
-        <form
+        <AsyncForm
           key={s.version}
           className="stack"
           onSubmit={async (e) => {
-            e.preventDefault();
             const f = new FormData(e.currentTarget);
+            set("");
             await run("settings", {
               factoryName: f.get("factoryName"),
               version: s.version,
@@ -128,8 +130,9 @@ function Settings({ data: d, run }: Props) {
                   "backflushOnReport",
                 ].map((k) => [k, bool(f, k)]),
               ),
-            });
-            set("设置已保存");
+            })
+              .then(() => set("设置已保存"))
+              .catch(() => {});
           }}
         >
           <fieldset className="fields" disabled={!has(d, "admin")}>
@@ -166,7 +169,7 @@ function Settings({ data: d, run }: Props) {
               {tr(notice)}
             </div>
           )}
-        </form>
+        </AsyncForm>
       </Panel>
       <Panel className="stack">
         <h2>{tr("成员与岗位")}</h2>
@@ -224,7 +227,7 @@ function Edit({
   const [steps, setSteps] = useState<Step[]>(() => routeSteps(d, rowId));
   const [fields, setFields] = useState(proc?.fields ?? []);
   const [restricted, restrict] = useState(!!proc?.reporterIds);
-  const [busy, setBusy] = useState(false);
+
   const [mode, setMode] = useState(proc?.wageMode ?? rate?.wageMode ?? "piece");
   const [lines, setLines] = useState(() =>
     d.bomLines
@@ -238,7 +241,6 @@ function Edit({
       })),
   );
   async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
     const f = new FormData(e.currentTarget);
     const args: Record<string, unknown> = {
       ...Object.fromEntries(f),
@@ -255,14 +257,12 @@ function Edit({
       });
     if (table === "routings") args.steps = steps;
     if (table === "boms") args.lines = lines;
-    setBusy(true);
+    setMessage("");
     try {
       await run("master", args);
       close();
     } catch (e) {
       setMessage((e as Error).message);
-    } finally {
-      setBusy(false);
     }
   }
   const [message, setMessage] = useState("");
@@ -271,7 +271,7 @@ function Edit({
       title={(rowId ? tr("编辑") : tr("新建")) + tr(labels[table])}
       close={close}
     >
-      <form className="stack" onSubmit={submit}>
+      <AsyncForm className="stack" onSubmit={submit}>
         <div className="fields">
           {!["boms", "rates", "lines", "partners"].includes(table) && (
             <Field
@@ -667,11 +667,11 @@ function Edit({
           <Button variant="outline" type="button" onClick={close}>
             {tr("取消")}
           </Button>
-          <Button variant="default" className="primary" disabled={busy}>
+          <Button variant="default" className="primary">
             {tr("保存")}
           </Button>
         </div>
-      </form>
+      </AsyncForm>
     </Modal>
   );
 }
@@ -725,19 +725,23 @@ function Messages({ run }: Pick<Props, "run">) {
   const next = result?.next;
   return (
     <PagePanel title={tr("消息中心")}>
-      {!result ? tr("正在读取消息…") : !result.page.length && tr("暂无消息")}
+      {!result ? (
+        <LoadingRows label={tr("正在读取消息…")} />
+      ) : (
+        !result.page.length && <p>{tr("暂无消息")}</p>
+      )}
       {result?.page.map((m) => (
         <div key={m.id} className="toolbar apart">
           <span>{inboxTitle(tr, m.title)}</span>
           {m.read ? (
             tr("已读")
           ) : (
-            <Button
+            <AsyncButton
               variant="outline"
-              onClick={() => void run("read", { id: m.id }).catch(() => {})}
+              onClick={() => run("read", { id: m.id }).catch(() => {})}
             >
               {tr("标为已读")}
-            </Button>
+            </AsyncButton>
           )}
         </div>
       ))}
@@ -745,7 +749,7 @@ function Messages({ run }: Pick<Props, "run">) {
         <div className="toolbar">
           <Button
             variant="outline"
-            disabled={!history.length}
+            disabled={!result || !history.length}
             onClick={() => setHistory(history.slice(0, -1))}
           >
             {tr("上一页")}

@@ -1,3 +1,4 @@
+import { Loading } from "../components/feedback.js";
 import { useI18n } from "../i18n.js";
 import { PageHeader, Panel, Toolbar } from "../components/workspace-layout.js";
 import {
@@ -54,7 +55,9 @@ export function CustomersPage({
           <SearchField placeholder={t("搜索客户名称/行业…")} value={q} onChange={setQ} />
         </Toolbar>
 
-        {list.length === 0 ? (
+        {customers === undefined ? (
+          <Loading />
+        ) : list.length === 0 ? (
           <EmptyState title={t("暂无客户记录")} />
         ) : (
           <Table>

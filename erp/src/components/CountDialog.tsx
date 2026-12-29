@@ -68,6 +68,7 @@ export function CountDialog({
           </Button>
           <Button
             disabled={request.busy || latest !== undefined}
+            loading={request.pending}
             onClick={apply}
           >
             {t("确认应用")}

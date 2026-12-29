@@ -1,3 +1,4 @@
+import { Loading } from "../components/feedback.js";
 import { useI18n } from "../i18n.js";
 import { PageHeader, Panel, Toolbar } from "../components/workspace-layout.js";
 import {
@@ -62,7 +63,9 @@ export function LeadsPage({
           <SearchField placeholder={t("搜索线索…")} value={q} onChange={setQ} />
         </Toolbar>
 
-        {items.length === 0 ? (
+        {leads === undefined ? (
+          <Loading />
+        ) : items.length === 0 ? (
           <EmptyState
             title={t("暂无线索记录")}
             description={t("新建线索或从公海领取后将展示在这里")}

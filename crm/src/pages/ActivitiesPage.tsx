@@ -1,3 +1,4 @@
+import { Loading, AsyncForm, SubmitButton } from "../components/feedback.js";
 import { useI18n } from "../i18n.js";
 import { PageHeader, Panel, Toolbar } from "../components/workspace-layout.js";
 import { Checkbox } from "../components/ui/checkbox.js";
@@ -50,7 +51,9 @@ export function ActivitiesPage({
           </label>
         </Toolbar>
 
-        {list.length === 0 ? (
+        {activities === undefined ? (
+          <Loading />
+        ) : list.length === 0 ? (
           <EmptyState title={t("暂无跟进活动")} />
         ) : (
           <div className="divide-y">
@@ -110,7 +113,7 @@ export function ActivitiesPage({
         onClose={() => setCompletingId(null)}
         title={t("完成跟进活动")}
       >
-        <form
+        <AsyncForm
           className="space-y-3 text-sm"
           onSubmit={async (e) => {
             e.preventDefault();
@@ -135,9 +138,9 @@ export function ActivitiesPage({
             <Button type="button" variant="outline" onClick={() => setCompletingId(null)}>
               {t("取消")}
             </Button>
-            <Button type="submit">{t("确认完成")}</Button>
+            <SubmitButton>{t("确认完成")}</SubmitButton>
           </div>
-        </form>
+        </AsyncForm>
       </Modal>
     </>
   );

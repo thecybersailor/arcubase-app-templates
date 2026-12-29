@@ -1,5 +1,6 @@
 import {
   Check,
+  ChevronsUpDown,
   ClipboardCheck,
   Languages,
   LogOut,
@@ -39,6 +40,10 @@ export function UserMenu({
               <strong title={user}>{user}</strong>
               <small>{role}</small>
             </span>
+            <ChevronsUpDown
+              size={15}
+              className="ml-auto shrink-0 text-muted-foreground"
+            />
           </button>
         ) : (
           <Button

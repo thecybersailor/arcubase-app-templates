@@ -1,3 +1,5 @@
+import { LoadingRows } from "./components/loading";
+import { AsyncButton } from "./components/async-action";
 import { useI18n } from "./i18n";
 import { Button } from "./components/ui/button";
 import { Label } from "./components/ui/label";
@@ -325,6 +327,7 @@ export default function Print({
   const [page, setPage] = useState(1),
     [error, setError] = useState("");
   const frame = useRef<HTMLIFrameElement>(null);
+  const [attempt, retry] = useState(0);
   const [ready, setReady] = useState(false);
   const batch = order?.split(",") ?? [];
   const orders = d.workOrders.filter((o) => batch.includes(o._id));
@@ -352,10 +355,11 @@ export default function Print({
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [order, template, first, second, d, locale]);
+  }, [order, template, first, second, d, locale, attempt]);
   useEffect(() => {
     setPng(undefined);
     if (!pdf) return;
+    setError("");
     let cancelled = false,
       url = "";
     Promise.all([
@@ -513,19 +517,19 @@ export default function Print({
                 </SelectField>
               </Label>
               {has(d, "admin") && (
-                <Button
+                <AsyncButton
                   variant="outline"
                   onClick={() =>
                     run("template", {
                       id: template._id,
                       line1Field: first,
                       line2Field: second,
-                    })
+                    }).catch(() => {})
                   }
                 >
                   <Save />
                   {tr("保存模板")}
-                </Button>
+                </AsyncButton>
               )}
               <p className="muted">
                 {tr("扫描工单二维码，选择工序进行报工。")}
@@ -546,7 +550,7 @@ export default function Print({
               <div className="toolbar">
                 <Button
                   variant="outline"
-                  disabled={page <= 1}
+                  disabled={page <= 1 || (!png && !error)}
                   aria-label={tr("上一页")}
                   onClick={() => setPage(page - 1)}
                 >
@@ -555,7 +559,7 @@ export default function Print({
                 {page} / {pdf.count}
                 <Button
                   variant="outline"
-                  disabled={page >= pdf.count}
+                  disabled={page >= pdf.count || (!png && !error)}
                   aria-label={tr("下一页")}
                   onClick={() => setPage(page + 1)}
                 >
@@ -575,7 +579,12 @@ export default function Print({
             }}
           >
             {error ? (
-              <p role="alert">{error}</p>
+              <div className="stack">
+                <p role="alert">{error}</p>
+                <Button variant="outline" onClick={() => retry((n) => n + 1)}>
+                  {tr("重试")}
+                </Button>
+              </div>
             ) : png ? (
               <img
                 src={png}
@@ -587,7 +596,7 @@ export default function Print({
                 }}
               />
             ) : (
-              <p role="status">{tr("正在生成预览…")}</p>
+              <LoadingRows label={tr("正在生成预览…")} rows={4} />
             )}
           </div>
           {pdf && (

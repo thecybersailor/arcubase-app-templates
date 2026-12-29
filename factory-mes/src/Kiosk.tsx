@@ -1,3 +1,4 @@
+import { AsyncButton } from "./components/async-action";
 import { UserMenu } from "./components/UserMenu.js";
 import { errorMessage } from "./locales/messages";
 import { useI18n } from "./i18n";
@@ -256,6 +257,7 @@ function Terminal({
             disabled={
               !station.inputProps.value.trim() || station.inputProps.disabled
             }
+            loading={station.phase === "loading"}
             onClick={() => station.scan(station.inputProps.value)}
           >
             {tr("查询任务")}
@@ -345,31 +347,33 @@ function Terminal({
               </>
             ) : station.phase === "verifying" ||
               station.phase === "submitting" ? (
-              <p role="status">{tr("正在确认报工结果…")}</p>
+              <Button className="primary" loading role="status">
+                {tr("正在确认报工结果…")}
+              </Button>
             ) : !op || reason ? (
               <p role="alert" className="danger">
                 {reason}
               </p>
             ) : !op.assigneeMemberIds.length ? (
-              <Button
+              <AsyncButton
                 variant="default"
                 className="primary"
                 disabled={busy}
                 onClick={() => act("claim")}
               >
                 {tr("领取任务")}
-              </Button>
+              </AsyncButton>
             ) : !session ? (
               <>
                 <p>{tr("请核对工单、工序与机台，开工后填写本次数量。")}</p>
-                <Button
+                <AsyncButton
                   variant="default"
                   disabled={busy}
                   className="primary"
                   onClick={() => act("start")}
                 >
                   {tr("开始作业")}
-                </Button>
+                </AsyncButton>
               </>
             ) : null}
             {op && !reason && session && (

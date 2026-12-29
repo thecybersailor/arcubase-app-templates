@@ -6,12 +6,12 @@
   --color-card: #fff;
   --color-card-foreground: #202020;
   --color-foreground: #222;
-  --color-border: #e5e5e5;
-  --color-muted: #f5f5f5;
+  --color-border: #e6e7eb;
+  --color-muted: #f6f7f9;
   --color-muted-foreground: #666;
   --color-primary: #232323;
   --color-primary-foreground: #fff;
-  --color-input: #d6d6d6;
+  --color-input: #dedfe4;
   --color-ring: #7054e8;
   --color-destructive: #b3211b;
   --color-secondary: #f1f1f1;
@@ -34,8 +34,8 @@
     Arial,
     sans-serif;
   color: #202020;
-  background: #f5f5f4;
-  --border: #e7e5e4;
+  background: #f8f9fb;
+  --border: #e6e7eb;
   --shadow: 0 0 0 1px #00000009, 0 2px 5px #00000005, 0 6px 28px #00000006;
   --chart-1: #7054e8;
   --chart-2: #c6bbfc;
@@ -144,7 +144,7 @@
   }
 }
 :where(.workspace, .dialog-body) .card,
-.workspace > .pad {
+.workspace [data-slot="card"].pad {
   padding: 18px;
   border-radius: 14px;
   background: white;
@@ -401,12 +401,12 @@
 .tools .search {
   flex: 1 1 190px;
   min-width: 0;
-  border-radius: 99px;
+  border-radius: 8px;
   height: 34px;
 }
 .tools [data-slot="native-select"] {
   height: 34px;
-  border-radius: 99px;
+  border-radius: 8px;
   box-shadow: none;
   padding-inline: 10px 30px;
   font-size: 12px;
@@ -523,6 +523,9 @@ td .disclosure-trigger {
   stroke-width: 1.5;
 }
 @container (max-width:760px) {
+  :is(.records, .recent-orders) tbody tr {
+    padding-inline: 16px;
+  }
   table,
   tbody {
     display: block;
@@ -672,7 +675,7 @@ td .disclosure-trigger {
   aspect-ratio: 1;
   object-fit: cover;
   width: 100%;
-  background: #f5f5f5;
+  background: #f6f7f9;
 }
 .gallery a:hover {
   text-decoration: underline;
@@ -768,5 +771,30 @@ tr:has(.select-record [aria-checked="true"]) {
   .tools:has(.views) .search {
     border: none;
     border-radius: 12px;
+  }
+}
+
+button[aria-busy="true"] {
+  cursor: progress;
+}
+button[aria-busy="true"]::before {
+  content: "";
+  display: inline-block;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: merchant-spin 0.75s linear infinite;
+}
+@keyframes merchant-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button[aria-busy="true"]::before {
+    animation: none;
   }
 }

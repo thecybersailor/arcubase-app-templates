@@ -1,3 +1,4 @@
+import { AsyncForm } from "./components/async-action";
 import { useI18n } from "./i18n";
 import { Button } from "./components/ui/button";
 import { Badge } from "./components/ui/badge";
@@ -129,12 +130,11 @@ function Sales({ data: d, run, go }: Props) {
       />
       {open && (
         <Modal title={tr("新建销售订单")} close={() => set(false)}>
-          <form
+          <AsyncForm
             className="stack"
             onSubmit={(e) => {
-              e.preventDefault();
               const form = new FormData(e.currentTarget);
-              run("sale", {
+              return run("sale", {
                 customerId: form.get("customerId"),
                 priority: Number(form.get("priority")),
                 dueDate: time(String(form.get("dueDate"))),
@@ -243,7 +243,7 @@ function Sales({ data: d, run, go }: Props) {
                 {tr("保存订单")}
               </Button>
             </div>
-          </form>
+          </AsyncForm>
         </Modal>
       )}
     </PagePanel>
@@ -298,11 +298,10 @@ function Purchases({ data: d, run }: Props) {
       />
       {line && (
         <Modal title={tr("采购收货")} close={() => set(undefined)}>
-          <form
+          <AsyncForm
             className="stack"
             onSubmit={(e) => {
-              e.preventDefault();
-              run("receivePurchase", {
+              return run("receivePurchase", {
                 purchaseOrderLineId: line._id,
                 qty: new FormData(e.currentTarget).get("qty"),
               })
@@ -330,7 +329,7 @@ function Purchases({ data: d, run }: Props) {
             <Button variant="default" className="primary">
               {tr("确认入库")}
             </Button>
-          </form>
+          </AsyncForm>
         </Modal>
       )}
     </PagePanel>
@@ -636,12 +635,11 @@ function Mrp({ data: d, run, go }: Props) {
         <Modal title={tr("发起需求计算")} close={() => set(false)}>
           <div className="stack">
             {docList}
-            <form
+            <AsyncForm
               className="stack"
               onSubmit={(e) => {
-                e.preventDefault();
                 const f = new FormData(e.currentTarget);
-                run("mrp", {
+                return run("mrp", {
                   salesOrderLineIds: chosen,
                   inTransit: f.has("inTransit"),
                   inProcess: f.has("inProcess"),
@@ -678,7 +676,7 @@ function Mrp({ data: d, run, go }: Props) {
               >
                 {tr("开始计算（{count}）", { count: chosen.length })}
               </Button>
-            </form>
+            </AsyncForm>
           </div>
         </Modal>
       )}
@@ -831,11 +829,10 @@ function Plans({ data: d, run, go }: Props) {
       />
       {current && (
         <Modal title={tr("确认并下发")} close={() => set([])}>
-          <form
+          <AsyncForm
             className="stack"
             onSubmit={(e) => {
-              e.preventDefault();
-              run("releasePlan", {
+              return run("releasePlan", {
                 ...(review.length === 1
                   ? { planOrderId: current._id }
                   : { planOrderIds: review.map((r) => r._id) }),
@@ -890,7 +887,7 @@ function Plans({ data: d, run, go }: Props) {
             <Button variant="default" className="primary">
               {tr("确认下发")}
             </Button>
-          </form>
+          </AsyncForm>
         </Modal>
       )}
     </PagePanel>
@@ -1276,11 +1273,10 @@ function Schedule({ data: d, run }: Props) {
       </div>
       {item && (
         <Modal title={tr("安排工序")} close={() => choose(undefined)}>
-          <form
+          <AsyncForm
             className="stack"
             onSubmit={(e) => {
-              e.preventDefault();
-              run("schedule", {
+              return run("schedule", {
                 operationId: item._id,
                 lineId: line,
                 planStart: time(from),
@@ -1351,7 +1347,7 @@ function Schedule({ data: d, run }: Props) {
             <Button variant="default" className="primary" disabled={!!blocked}>
               {tr("确认排产")}
             </Button>
-          </form>
+          </AsyncForm>
         </Modal>
       )}
     </PagePanel>

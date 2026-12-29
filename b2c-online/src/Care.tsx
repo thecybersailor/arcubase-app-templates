@@ -1,3 +1,4 @@
+import { usePendingAction, LoadingRows } from "./feedback";
 import { useEffect, useRef, useState } from "react";
 import type { FunctionResult } from "arcubase/server";
 import type { api } from "../arcubase/_generated/api";
@@ -17,7 +18,7 @@ type Props = {
 type Data = FunctionResult<typeof api.care.manage>;
 export function Care({ call, section, zh }: Props) {
   const [data, setData] = useState<Data>();
-  const [busy, setBusy] = useState(false);
+  const { busy, pending, begin, finish } = usePendingAction();
   const [error, setError] = useState(false);
   const [offline, setOffline] = useState(false);
   const version = useRef(0);
@@ -52,23 +53,28 @@ export function Care({ call, section, zh }: Props) {
       clearInterval(timer);
     };
   }, [section]);
-  async function run(action: () => Promise<unknown>) {
-    if (busy) return;
+  async function run(key: string, action?: () => Promise<unknown>) {
+    if (!begin(key)) return;
     setError(false);
-    setBusy(true);
+
     try {
-      await action();
+      if (action) await action();
       await load();
     } catch {
       setError(true);
     } finally {
-      setBusy(false);
+      finish();
     }
   }
   return (
     <div className="merchant-care">
       {offline && (
-        <button onClick={() => void load()}>
+        <button
+          type="button"
+          aria-busy={pending === "retry"}
+          disabled={busy}
+          onClick={() => void run("retry")}
+        >
           {t("Could not refresh. Retry", "刷新失败，重试")}
         </button>
       )}
@@ -80,7 +86,7 @@ export function Care({ call, section, zh }: Props) {
           )}
         </p>
       )}
-      {!data && !offline && <p>{t("Loading…", "加载中…")}</p>}
+      {!data && !offline && <LoadingRows />}
       {data && !data[section].length && (
         <p>
           {section === "reviews"
@@ -117,7 +123,7 @@ export function Care({ call, section, zh }: Props) {
                 const reply = String(
                   new FormData(event.currentTarget).get("reply"),
                 ).trim();
-                void run(() =>
+                void run("reply" + r._id, () =>
                   call("care.replyReview", { reviewId: r._id, reply }),
                 );
               }}
@@ -128,7 +134,9 @@ export function Care({ call, section, zh }: Props) {
                 required
                 name="reply"
               />
-              <Button disabled={busy}>{t("Publish reply", "发布回复")}</Button>
+              <Button disabled={busy} aria-busy={pending === "reply" + r._id}>
+                {t("Publish reply", "发布回复")}
+              </Button>
             </form>
           )}
         </article>
@@ -157,8 +165,9 @@ export function Care({ call, section, zh }: Props) {
           {i.status === "pending" && (
             <Button
               disabled={busy}
+              aria-busy={pending === "approve" + i._id}
               onClick={() =>
-                void run(() =>
+                void run("approve" + i._id, () =>
                   call("care.decideInvoice", {
                     invoiceId: i._id,
                     approve: true,
@@ -174,7 +183,7 @@ export function Care({ call, section, zh }: Props) {
               onSubmit={(event) => {
                 event.preventDefault();
                 const fields = new FormData(event.currentTarget);
-                void run(async () =>
+                void run("issue" + i._id, async () =>
                   call("care.issueInvoice", {
                     invoiceId: i._id,
                     number: String(fields.get("number")).trim(),
@@ -199,7 +208,7 @@ export function Care({ call, section, zh }: Props) {
                   accept="application/pdf"
                 />
               </label>
-              <Button disabled={busy}>
+              <Button disabled={busy} aria-busy={pending === "issue" + i._id}>
                 {t("Issue invoice", "上传并开票")}
               </Button>
             </form>
@@ -211,7 +220,7 @@ export function Care({ call, section, zh }: Props) {
                 const reason = String(
                   new FormData(event.currentTarget).get("reason"),
                 ).trim();
-                void run(() =>
+                void run("decline" + i._id, () =>
                   call("care.decideInvoice", {
                     invoiceId: i._id,
                     approve: false,
@@ -226,7 +235,11 @@ export function Care({ call, section, zh }: Props) {
                 aria-label={t("Reason for declining", "拒绝原因")}
                 placeholder={t("Reason for declining", "拒绝原因")}
               />
-              <Button variant="outline" disabled={busy}>
+              <Button
+                variant="outline"
+                disabled={busy}
+                aria-busy={pending === "decline" + i._id}
+              >
                 {t("Decline", "拒绝")}
               </Button>
             </form>
@@ -235,8 +248,9 @@ export function Care({ call, section, zh }: Props) {
             <Button
               variant="outline"
               disabled={busy}
+              aria-busy={pending === "file" + i._id}
               onClick={() =>
-                void run(async () => {
+                void run("file" + i._id, async () => {
                   const file = await call("care.invoiceFile", {
                     invoiceId: i._id,
                     merchant: true,

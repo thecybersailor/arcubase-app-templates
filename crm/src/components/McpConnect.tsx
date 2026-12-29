@@ -1,16 +1,10 @@
+import { ActionGroup, Loading, AsyncButton } from "./feedback.js";
 import { UserMenu } from "./UserMenu.js";
 import { useI18n } from "../i18n.js";
 import { useEffect, useState } from "react";
 import type { ServiceClient } from "@arcubase-packages/auth-service-ts";
-import {
-  Copy,
-  Clock3,
-  Database,
-  PencilLine,
-  Bot,
-  ShieldCheck,
-} from "lucide-react";
-import { Button } from "./ui/button.js";
+import { Copy, Clock3, Database, PencilLine, Bot, ShieldCheck } from "lucide-react";
+
 import { PageHeader, Panel } from "./workspace-layout.js";
 
 type Client = { clientName: string; redirectUri: string };
@@ -56,8 +50,7 @@ function Connection({
 
   async function post(body: Record<string, string>) {
     const token = await authClient.fetchToken({ forceRefreshToken: false });
-    if (!token || authClient.getSession()?.user.id !== userId)
-      throw new Error("Session changed");
+    if (!token || authClient.getSession()?.user.id !== userId) throw new Error("Session changed");
     const response = await fetch(base + "/v1/mcp/consent", {
       method: "POST",
       headers: {
@@ -77,12 +70,8 @@ function Connection({
     let active = true;
     const load =
       request === null
-        ? post({ action: "list" }).then(
-            ({ grants }) => active && setGrants(grants),
-          )
-        : post({ action: "inspect", request }).then(
-            (info) => active && setClient(info),
-          );
+        ? post({ action: "list" }).then(({ grants }) => active && setGrants(grants))
+        : post({ action: "inspect", request }).then((info) => active && setClient(info));
     load.catch(() => {
       if (active)
         setError(
@@ -124,15 +113,12 @@ function Connection({
   }
 
   async function revoke(id: string) {
-    setBusy(true);
     setError("");
     try {
       await post({ action: "revoke", id });
       setGrants((items) => items?.filter((item) => item.id !== id));
     } catch {
       setError("无法撤销授权，请刷新页面重试。");
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -158,12 +144,9 @@ function Connection({
         </div>
         <div className="my-auto w-full max-w-xl [overflow-wrap:anywhere]">
           <div className="mb-5 text-center">
-            <h1 className="text-2xl font-semibold tracking-tight">
-              {t("MCP 授权请求")}
-            </h1>
+            <h1 className="text-2xl font-semibold tracking-tight">{t("MCP 授权请求")}</h1>
             <p className="mt-2 text-stone-600">
-              {t("当前账号")} {member} ·{" "}
-              {user?.username || user?.email || userId}
+              {t("当前账号")} {member} · {user?.username || user?.email || userId}
             </p>
           </div>
           {error && (
@@ -171,11 +154,7 @@ function Connection({
               {t(error)}
             </p>
           )}
-          {!client && !error && (
-            <p role="status" className="text-center">
-              {t("正在核验授权请求…")}
-            </p>
-          )}
+          {!client && !error && <Loading variant="form" />}
           {client && (
             <Panel className="p-5 sm:p-7">
               <div className="flex items-center gap-4">
@@ -184,8 +163,7 @@ function Connection({
                 </span>
                 <div>
                   <h2 className="text-base font-semibold sm:text-lg">
-                    <bdi>{client.clientName}</bdi>{" "}
-                    {t("请求访问「Arcubase CRM」")}
+                    <bdi>{client.clientName}</bdi> {t("请求访问「Arcubase CRM」")}
                   </h2>
                   <p className="mt-1 text-stone-500">
                     {t("名称由客户端提供。请确认是你本人发起的连接。")}
@@ -194,10 +172,7 @@ function Connection({
               </div>
               <div className="my-6 space-y-5 border-y py-6">
                 <div className="flex items-start gap-3">
-                  <Database
-                    className="mt-0.5 shrink-0 text-stone-500"
-                    size={17}
-                  />
+                  <Database className="mt-0.5 shrink-0 text-stone-500" size={17} />
                   <div>
                     <strong>{t("读取业务数据")}</strong>
                     <p className="mt-1 text-stone-500">
@@ -206,30 +181,20 @@ function Connection({
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
-                  <PencilLine
-                    className="mt-0.5 shrink-0 text-stone-500"
-                    size={17}
-                  />
+                  <PencilLine className="mt-0.5 shrink-0 text-stone-500" size={17} />
                   <div>
                     <strong>{t("以你的身份办理业务")}</strong>
                     <p className="mt-1 text-stone-500">
-                      {t(
-                        "可执行你有权进行的新增、修改和删除操作，仍须遵守应用审批规则。",
-                      )}
+                      {t("可执行你有权进行的新增、修改和删除操作，仍须遵守应用审批规则。")}
                     </p>
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
-                  <Clock3
-                    className="mt-0.5 shrink-0 text-stone-500"
-                    size={17}
-                  />
+                  <Clock3 className="mt-0.5 shrink-0 text-stone-500" size={17} />
                   <div>
                     <strong>{t("授权期限")}</strong>
                     <p className="mt-1 text-stone-500">
-                      {t(
-                        "本次登录凭证到期后自动失效。你可以随时在「MCP与智能体」中撤销授权。",
-                      )}
+                      {t("本次登录凭证到期后自动失效。你可以随时在「MCP与智能体」中撤销授权。")}
                     </p>
                   </div>
                 </div>
@@ -239,8 +204,8 @@ function Connection({
                   <ShieldCheck size={16} />
                   {t("权限随你的岗位和数据范围变化")}
                 </div>
-                <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:justify-end">
-                  <Button
+                <ActionGroup className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:justify-end">
+                  <AsyncButton
                     data-testid="mcp-deny"
                     className="rounded-full"
                     disabled={busy}
@@ -248,16 +213,16 @@ function Connection({
                     onClick={() => decide("deny")}
                   >
                     {t("拒绝访问")}
-                  </Button>
-                  <Button
+                  </AsyncButton>
+                  <AsyncButton
                     data-testid="mcp-approve"
                     className="rounded-full bg-neutral-900 text-white hover:bg-neutral-800"
                     disabled={busy}
                     onClick={() => decide("approve")}
                   >
                     {t("允许访问")}
-                  </Button>
-                </div>
+                  </AsyncButton>
+                </ActionGroup>
               </div>
             </Panel>
           )}
@@ -269,11 +234,7 @@ function Connection({
   const configs = [
     {
       name: "JSON",
-      code: JSON.stringify(
-        { mcpServers: { [server]: { type: "http", url: address } } },
-        null,
-        2,
-      ),
+      code: JSON.stringify({ mcpServers: { [server]: { type: "http", url: address } } }, null, 2),
     },
     {
       name: "TOML",
@@ -287,10 +248,8 @@ function Connection({
         {configs.map(({ name, code }) => (
           <section key={name} className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-semibold">
-                {t("{name} 配置", { name })}
-              </h2>
-              <Button
+              <h2 className="text-base font-semibold">{t("{name} 配置", { name })}</h2>
+              <AsyncButton
                 data-testid={"mcp-copy-" + name}
                 variant="outline"
                 size="sm"
@@ -298,7 +257,7 @@ function Connection({
               >
                 <Copy />
                 {t(copied === name ? "已复制" : "复制配置")}
-              </Button>
+              </AsyncButton>
             </div>
             <pre className="overflow-x-auto rounded-xl bg-zinc-950 p-4 text-[13px] leading-6 text-sky-200 sm:p-5">
               <code>{code}</code>
@@ -311,17 +270,13 @@ function Connection({
           </p>
         )}
         <details onToggle={(event) => setManage(event.currentTarget.open)}>
-          <summary className="mb-3 cursor-pointer font-medium">
-            {t("管理我的授权")}
-          </summary>
-          {!grants && !error && <p role="status">{t("正在加载…")}</p>}
+          <summary className="mb-3 cursor-pointer font-medium">{t("管理我的授权")}</summary>
+          {!grants && !error && <Loading />}
           {grants && (
             <Panel className="divide-y px-5">
               <h2 className="py-4 font-semibold">{t("已授权的客户端")}</h2>
               {!grants.length && (
-                <p className="py-5 text-muted-foreground">
-                  {t("暂无已授权的客户端")}
-                </p>
+                <p className="py-5 text-muted-foreground">{t("暂无已授权的客户端")}</p>
               )}
               {grants.map((grant) => (
                 <div
@@ -334,8 +289,7 @@ function Connection({
                       <bdi>{grant.clientName}</bdi>
                     </strong>
                     <p className="text-muted-foreground">
-                      {t("到期时间")}{" "}
-                      {new Date(grant.expiresAt).toLocaleString(locale)}
+                      {t("到期时间")} {new Date(grant.expiresAt).toLocaleString(locale)}
                       <br />
                       {t("最近使用")}{" "}
                       {grant.lastUsedAt === null
@@ -343,14 +297,13 @@ function Connection({
                         : new Date(grant.lastUsedAt).toLocaleString(locale)}
                     </p>
                   </div>
-                  <Button
+                  <AsyncButton
                     data-testid="mcp-revoke"
                     variant="outline"
-                    disabled={busy}
                     onClick={() => revoke(grant.id)}
                   >
                     {t("撤销授权")}
-                  </Button>
+                  </AsyncButton>
                 </div>
               ))}
             </Panel>

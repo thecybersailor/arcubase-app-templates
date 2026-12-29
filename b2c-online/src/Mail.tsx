@@ -1,3 +1,4 @@
+import { usePendingAction, LoadingRows } from "./feedback";
 import { useState } from "react";
 import type { FunctionArgs, FunctionReturnType } from "arcubase/server";
 import { Mail } from "lucide-react";
@@ -27,11 +28,13 @@ export function MailButton({
   const { t, errorText } = useI18n();
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState<Preview>();
-  const [sending, setSending] = useState(false);
+  const { pending, busy, begin, finish } = usePendingAction();
+  const sending = pending === "send";
   const [receipt, setReceipt] = useState("");
   const [error, setError] = useState("");
 
   async function preview() {
+    if (!begin("preview")) return;
     setMessage(undefined);
     setReceipt("");
     setError("");
@@ -43,12 +46,14 @@ export function MailButton({
           ? errorText(e.message)
           : t("Email preview unavailable."),
       );
+    } finally {
+      finish();
     }
   }
 
   async function send() {
     if (!message?.configured || sending || receipt || error) return;
-    setSending(true);
+    if (!begin("send")) return;
     try {
       const result = await ctx.action(api.mail.send, {
         target,
@@ -59,12 +64,13 @@ export function MailButton({
       setError(
         e instanceof Error &&
           (e.message === "Email changed. Preview again." ||
-            e.message === "Confirmation already used. Check Resend before sending again.")
+            e.message ===
+              "Confirmation already used. Check Resend before sending again.")
           ? t(e.message)
           : t("Email acceptance unknown. Check Resend before sending again."),
       );
     } finally {
-      setSending(false);
+      finish();
     }
   }
 
@@ -78,7 +84,13 @@ export function MailButton({
       }}
     >
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" size="sm">
+        <Button
+          disabled={busy}
+          aria-busy={pending === "preview"}
+          type="button"
+          variant="outline"
+          size="sm"
+        >
           <Mail />
           {t("Preview email")}
         </Button>
@@ -93,7 +105,7 @@ export function MailButton({
             {t("Check the recipient and message before sending.")}
           </DialogDescription>
         </DialogHeader>
-        {!message && !error && <p role="status">{t("Loading email…")}</p>}
+        {!message && !error && <LoadingRows label={t("Loading email…")} />}
         {message && (
           <div className="grid min-w-0 gap-2 text-sm">
             {message.configured && (
@@ -138,6 +150,7 @@ export function MailButton({
             <Button
               type="button"
               disabled={!message?.configured || sending}
+              aria-busy={sending}
               onClick={send}
             >
               {t(sending ? "Sending email…" : "Confirm and send email")}

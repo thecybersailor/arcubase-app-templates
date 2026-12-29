@@ -1,3 +1,4 @@
+import { usePendingAction } from "./feedback";
 import { useState } from "react";
 import { Bell } from "lucide-react";
 import {
@@ -21,6 +22,7 @@ export function MerchantInbox({
   const { t, locale, errorText } = useI18n();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
+  const { busy, pending, begin, finish } = usePendingAction();
   const inbox = data.inbox;
   if (!inbox) return null;
   return (
@@ -63,7 +65,11 @@ export function MerchantInbox({
               variant="ghost"
               key={item.messageId}
               className="h-auto w-full min-w-0 flex-col items-start overflow-hidden whitespace-normal text-left"
+              aria-busy={pending === item.messageId}
+              disabled={busy}
               onClick={async () => {
+                if (!begin(item.messageId)) return;
+                setError("");
                 try {
                   if (item.isUnread)
                     await run(api.notifications.read, {
@@ -80,6 +86,8 @@ export function MerchantInbox({
                   setError(
                     errorText(e instanceof Error ? e.message : String(e)),
                   );
+                } finally {
+                  finish();
                 }
               }}
             >

@@ -1,3 +1,4 @@
+import { usePendingAction } from "./feedback";
 import { TagEditor } from "./Tags";
 import { publicMediaUrl } from "./lib/media";
 import { availableAt, stockNote, unlimited } from "./inventory";
@@ -123,7 +124,7 @@ function Editor({
   };
   const [draft, setDraft] = useState<typeof initial>();
   const [definitions, edit] = useState<DefinitionDraft[]>();
-  const [busy, setBusy] = useState(false);
+  const { busy, pending, begin, finish } = usePendingAction();
   const [error, setError] = useState("");
   const [created, setCreated] = useState("");
   const [variantDirty, setVariantDirty] = useState(false);
@@ -174,10 +175,10 @@ function Editor({
     focus(undefined);
     showMatrix(false);
   }
-  async function perform(work: () => Promise<void>) {
-    if (busy || !manager) return;
+  async function perform(key: string, work: () => Promise<void>) {
+    if (!manager || !begin(key)) return;
     setError("");
-    setBusy(true);
+
     try {
       await work();
     } catch (reason) {
@@ -185,11 +186,11 @@ function Editor({
         reason instanceof Error ? reason.message : "Unable to save changes.",
       );
     } finally {
-      setBusy(false);
+      finish();
     }
   }
   function saveCategory() {
-    void perform(async () => {
+    void perform("category", async () => {
       await run(api.admin.saveCategory, {
         path: details.category!.trim(),
         definitions: definitionRows(defs),
@@ -199,7 +200,7 @@ function Editor({
   }
   function save() {
     if (!dirty) return;
-    void perform(async () => {
+    void perform("product", async () => {
       if (!form.title.trim()) throw Error("Enter a product title.");
       if (definitions || (details.category?.trim() && !category))
         throw Error("Save the category before saving the product.");
@@ -366,7 +367,7 @@ function Editor({
           <div className="save-bar">
             <span>
               {busy
-                ? t("Saving…")
+                ? t(pending === "upload" ? "Uploading…" : "Saving…")
                 : dirty
                   ? t("Unsaved changes")
                   : t("Product media")}
@@ -379,7 +380,11 @@ function Editor({
             >
               {t("Discard")}
             </Button>
-            <Button type="submit" disabled={busy || !dirty}>
+            <Button
+              type="submit"
+              aria-busy={pending === "product"}
+              disabled={busy || !dirty}
+            >
               {t("Save")}
             </Button>
             {error && <FieldError>{errorText(error)}</FieldError>}
@@ -420,7 +425,8 @@ function Editor({
                     details={details}
                     options={options}
                     run={run}
-                    perform={perform}
+                    uploading={pending === "upload"}
+                    perform={(work) => perform("upload", work)}
                     update={update}
                   />
                 </Card>
@@ -429,6 +435,7 @@ function Editor({
                     data={data}
                     definitions={defs}
                     edit={edit}
+                    saving={pending === "category"}
                     save={saveCategory}
                     details={details}
                     update={update}

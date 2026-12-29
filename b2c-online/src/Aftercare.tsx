@@ -1,3 +1,4 @@
+import { usePendingAction, LoadingRows } from "./feedback";
 import { useEffect, useState } from "react";
 import type { FunctionResult } from "arcubase/server";
 import type { api } from "../arcubase/_generated/api";
@@ -12,11 +13,11 @@ type Data = FunctionResult<typeof api.orders.aftercare>;
 
 export function Aftercare({ call, zh }: Props) {
   const [data, setData] = useState<Data>();
-  const [busy, setBusy] = useState(false);
+  const { busy, pending, begin, finish } = usePendingAction();
   const [message, setMessage] = useState("");
   const t = (en: string, cn: string) => (zh ? cn : en);
-  async function load(action?: () => Promise<unknown>) {
-    setBusy(true);
+  async function load(key = "refresh", action?: () => Promise<unknown>) {
+    if (!begin(key)) return;
     setMessage("");
     try {
       if (action) await action();
@@ -30,12 +31,13 @@ export function Aftercare({ call, zh }: Props) {
         ),
       );
     } finally {
-      setBusy(false);
+      finish();
     }
   }
   useEffect(() => {
     void load();
   }, []);
+  if (!data && !message) return <LoadingRows />;
   return (
     <div className="aftercare-page">
       <div className="aftercare-row">
@@ -43,7 +45,12 @@ export function Aftercare({ call, zh }: Props) {
           {t("Refund requests", "仅退款审核")}{" "}
           {data && "(" + data.requests.length + ")"}
         </h2>
-        <Button variant="outline" disabled={busy} onClick={() => void load()}>
+        <Button
+          variant="outline"
+          disabled={busy}
+          aria-busy={pending === "refresh"}
+          onClick={() => void load()}
+        >
           {t("Refresh", "刷新")}
         </Button>
       </div>
@@ -75,7 +82,7 @@ export function Aftercare({ call, zh }: Props) {
                     "?",
                 )
               )
-                void load(() =>
+                void load(request._id + String(approve), () =>
                   call("orders.decideClaim", { claimId: request._id, approve }),
                 );
             };
@@ -117,12 +124,14 @@ export function Aftercare({ call, zh }: Props) {
                   <Button
                     disabled={busy}
                     variant="outline"
+                    aria-busy={pending === request._id + "false"}
                     onClick={() => decide(false)}
                   >
                     {t("Decline", "拒绝")}
                   </Button>
                   <Button
                     disabled={busy || !amount}
+                    aria-busy={pending === request._id + "true"}
                     onClick={() => decide(true)}
                   >
                     {t("Approve refund", "同意退款")}
@@ -146,7 +155,9 @@ export function Aftercare({ call, zh }: Props) {
                 const days = BigInt(
                   String(new FormData(e.currentTarget).get("days")),
                 );
-                void load(() => call("orders.configureReceipt", { days }));
+                void load("save", () =>
+                  call("orders.configureReceipt", { days }),
+                );
               }}
             >
               <label>
@@ -161,7 +172,11 @@ export function Aftercare({ call, zh }: Props) {
                   defaultValue={String(data.days)}
                 />
               </label>
-              <Button disabled={busy} type="submit">
+              <Button
+                aria-busy={pending === "save"}
+                disabled={busy}
+                type="submit"
+              >
                 {t("Save", "保存")}
               </Button>
             </form>

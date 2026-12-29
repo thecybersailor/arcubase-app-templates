@@ -1,3 +1,4 @@
+import { Skeleton } from "../components/ui/skeleton.js";
 import { useI18n } from "../i18n.js";
 import { useMutation } from "arcubase/react";
 import {
@@ -58,29 +59,51 @@ export function Operations() {
     kind: (kind as (typeof kinds)[number] | "欠单") || undefined,
     status: (filter as "等待" | "就绪" | "已完成") || undefined,
   });
+  const totals = state.data?.stats;
   const stats = (
     <>
       <p className="text-xs text-muted-foreground">
         {t("全仓作业统计 · 筛选仅影响下方列表")}
       </p>
       <MetricTray>
-        {metrics.map(([name, value, key, Icon], i) => (
-          <Button
-            key={key}
-            variant="outline"
-            className={"metric m" + i}
-            aria-pressed={filter === value}
-            onClick={() => set({ filter: value })}
-          >
-            <span>
-              <span>{t(name)}</span>
-              <b>{state.data?.stats[key] ?? "—"}</b>
-            </span>
-            <span className="tile">
-              <Icon />
-            </span>
-          </Button>
-        ))}
+        {!totals && !state.error
+          ? metrics.map(([, , key]) => (
+              <div key={key}>
+                <Skeleton className="h-12 sm:h-[70px]" />
+              </div>
+            ))
+          : metrics.map(([name, value, key, Icon], i) => (
+              <Button
+                key={key}
+                variant="outline"
+                className={"metric m" + i}
+                aria-pressed={filter === value}
+                onClick={() => set({ filter: value })}
+              >
+                <span>
+                  <span>{t(name)}</span>
+                  <b>{totals?.[key] ?? "—"}</b>
+                </span>
+                <span className="tile">
+                  <Icon />
+                </span>
+                <span className="share" aria-hidden="true">
+                  {metrics.map(([, , status]) =>
+                    status !== "all" &&
+                    (key === "all" || key === status) &&
+                    totals?.all ? (
+                      <span
+                        key={status}
+                        className={status}
+                        style={{
+                          width: (totals[status] / totals.all) * 100 + "%",
+                        }}
+                      />
+                    ) : null,
+                  )}
+                </span>
+              </Button>
+            ))}
       </MetricTray>
     </>
   );

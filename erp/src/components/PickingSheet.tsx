@@ -203,6 +203,7 @@ export function PickingSheet() {
         );
       },
       op.pickingId,
+      remainder,
     );
   };
   const returnLine =
@@ -237,8 +238,13 @@ export function PickingSheet() {
           (op.offset ? t("冲减已收") : t("不冲减已收"))}
       </div>
       {!done && execute && !isReturn && internal && (
-        <Button variant="outline" onClick={check}>
-          <RotateCcw />
+        <Button
+          loading={request.action === "operations.reserve"}
+          disabled={request.busy}
+          variant="outline"
+          onClick={check}
+        >
+          {request.action !== "operations.reserve" && <RotateCcw />}
           {t("检查可用量并预占")}
         </Button>
       )}
@@ -437,6 +443,10 @@ export function PickingSheet() {
       {!done && execute && (
         <Actions
           label={t("验证{kind}", { kind: t(isReturn ? "退货" : op.kind) })}
+          loading={
+            request.action === "operations.validate" ||
+            request.action === "returns.validate"
+          }
           disabled={stale}
           submit={() => submit()}
         />

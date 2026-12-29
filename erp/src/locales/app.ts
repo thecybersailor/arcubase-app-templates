@@ -55,6 +55,9 @@ export const appEn = {
   报价: "Quote",
   审批阈值: "Approval threshold",
   订单金额: "Order total",
+  订单金额合计: "Total order value",
+  "{count} 笔订单": "Orders: {count}",
+  订单状态分布: "Orders by status",
   "等待采购经理审批，尚未生成收货单。":
     "Awaiting approval from the purchasing manager. No receipt has been created yet.",
   关联作业: "Related operations",
@@ -169,6 +172,7 @@ export const appEn = {
   采购经理: "Purchasing manager",
   销售员: "Sales representative",
   进销存管理: "Inventory & Orders",
+  "正在退出登录…": "Signing out…",
   "退出失败，请重试。": "Sign-out failed. Try again.",
   默认首页: "Default home page",
   "仅对当前浏览器的本人账号生效。下次从应用首页进入时打开所选页面。":

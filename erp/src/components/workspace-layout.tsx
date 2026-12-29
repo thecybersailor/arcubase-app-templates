@@ -12,6 +12,7 @@ import {
   ChevronRight,
   Bot,
   PanelLeft,
+  ChevronsLeft,
   Settings,
   X,
   type LucideIcon,
@@ -20,14 +21,13 @@ import { Button } from "./ui/button.js";
 import "./workspace-layout.css";
 
 type LinkItem = { label: string; href: string };
-type MenuItem = LinkItem & { icon: LucideIcon; children?: LinkItem[] };
+type MenuItem = LinkItem & { icon: LucideIcon };
 type ShellProps = {
   brand: string;
   subtitle: string;
-  icon: LucideIcon;
   user: string;
   role: string;
-  groups: { label: string; items: MenuItem[] }[];
+  groups: { label: string; icon: LucideIcon; items: MenuItem[] }[];
   settingsHref?: string;
   active: string;
   section?: string;
@@ -43,7 +43,7 @@ type ShellProps = {
 function AppSidebar({
   brand,
   subtitle,
-  icon: Logo,
+  collapse,
   user,
   role,
   groups,
@@ -52,15 +52,20 @@ function AppSidebar({
   onNavigate,
   onLogout,
   logoutDisabled,
-}: ShellProps) {
+}: ShellProps & { collapse?: () => void }) {
   const { t } = useI18n();
-  const current = groups
-    .flatMap((g) => g.items)
-    .find((item) =>
-      item.children?.some((child) => child.href === active),
-    )?.href;
-  const [expanded, setExpanded] = useState(current);
-  useEffect(() => setExpanded(current), [current, active]);
+  const [closed, setClosed] = useState<string[]>([]);
+  const activeGroup = groups.find((group) =>
+    group.items.some((item) => item.href === active),
+  )?.items[0]?.href;
+  useEffect(() => {
+    if (activeGroup)
+      setClosed((prev) =>
+        prev.includes(activeGroup)
+          ? prev.filter((key) => key !== activeGroup)
+          : prev,
+      );
+  }, [active, activeGroup]);
   function link({ label, href }: LinkItem, icon?: ReactNode) {
     return (
       <a
@@ -88,50 +93,63 @@ function AppSidebar({
   return (
     <>
       <div className="ws-brand">
-        <span>
-          <Logo size={18} />
-        </span>
+        <svg className="ws-mark" viewBox="0 0 32 32" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M1 26 13 5h7L8 26zm11 0 10-17 9 17h-7l-2.5-5-3 5z"
+          />
+        </svg>
         <div>
           <strong>{brand}</strong>
           <small>{subtitle}</small>
         </div>
+        {collapse && (
+          <button
+            type="button"
+            className="ws-fold"
+            aria-label={t("切换导航")}
+            aria-expanded
+            onClick={collapse}
+          >
+            <ChevronsLeft size={16} />
+          </button>
+        )}
       </div>
       <nav aria-label={t("主导航")}>
         <div className="ws-scroll">
-          {groups.map(
-            ({ label, items }) =>
-              items.length > 0 && (
-                <div key={label} className="ws-group">
-                  <p>{label}</p>
-                  {items.map((item) => {
-                    const Icon = item.icon;
-                    if (!item.children?.length) return link(item, <Icon />);
-                    const open = expanded === item.href;
-                    return (
-                      <div key={item.href}>
-                        <button
-                          type="button"
-                          aria-expanded={open}
-                          data-current={item.href === current}
-                          onClick={() =>
-                            setExpanded(open ? undefined : item.href)
-                          }
-                        >
-                          <Icon />
-                          <span>{item.label}</span>
-                          {open ? <ChevronDown /> : <ChevronRight />}
-                        </button>
-                        {open && (
-                          <div className="ws-sub">
-                            {item.children.map((child) => link(child))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              ),
-          )}
+          {groups.map(({ label, items }) => {
+            const id = items[0].href;
+            const open = !closed.includes(id);
+            return (
+              <div key={id} className="ws-group">
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  className="ws-group-title"
+                  onClick={() =>
+                    setClosed((prev) =>
+                      open ? [...prev, id] : prev.filter((key) => key !== id),
+                    )
+                  }
+                >
+                  {label}
+                  <ChevronDown aria-hidden="true" />
+                </button>
+                {open && (
+                  <div className="ws-branches">
+                    {items.map((item) =>
+                      link(
+                        item,
+                        <span className="ws-symbol">
+                          <item.icon aria-hidden="true" />
+                        </span>,
+                      ),
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
         <div className="ws-group ws-settings">
           {settingsHref &&
@@ -154,19 +172,17 @@ export function AppShell(props: ShellProps) {
   const [hidden, setHidden] = useState(false);
   const [mobile, setMobile] = useState(false);
   const { active, groups, onNavigate } = props;
-  const group = groups.find((g) =>
-    g.items.some(
-      (i) => i.href === active || i.children?.some((c) => c.href === active),
-    ),
-  );
-  const item = group?.items.find(
-    (i) => i.href === active || i.children?.some((c) => c.href === active),
-  );
-  const title =
-    props.title ??
-    item?.children?.find((c) => c.href === active)?.label ??
-    item?.label;
+  const group = groups.find((g) => g.items.some((i) => i.href === active));
+  const item = group?.items.find((i) => i.href === active);
+  const title = props.title ?? item?.label;
   const section = props.section ?? group?.label;
+  const CurrentIcon =
+    item?.icon ??
+    (active === "/settings"
+      ? Settings
+      : active === "/mcp-connect"
+        ? Bot
+        : null);
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 768px)");
     const close = () => {
@@ -178,21 +194,23 @@ export function AppShell(props: ShellProps) {
   return (
     <div className="ws-shell" data-collapsed={hidden}>
       <aside className="ws-side">
-        <AppSidebar {...props} />
+        <AppSidebar {...props} collapse={() => setHidden(true)} />
       </aside>
       <div className="ws-inset">
         <header className="top ws-top">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="ws-desktop"
-            aria-label={t("切换导航")}
-            aria-expanded={!hidden}
-            onClick={() => setHidden(!hidden)}
-          >
-            <PanelLeft />
-          </Button>
+          {hidden && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="ws-desktop"
+              aria-label={t("切换导航")}
+              aria-expanded={!hidden}
+              onClick={() => setHidden(!hidden)}
+            >
+              <PanelLeft />
+            </Button>
+          )}
           <Dialog.Root open={mobile} onOpenChange={setMobile}>
             <Dialog.Trigger asChild>
               <Button
@@ -232,11 +250,17 @@ export function AppShell(props: ShellProps) {
           <div className="ws-crumb">
             {section && section !== title && (
               <>
-                <span>{section}</span>
+                <span>
+                  {group && <group.icon size={16} />}
+                  {section}
+                </span>
                 <ChevronRight size={13} />
               </>
             )}
-            <strong>{title}</strong>
+            <strong>
+              {CurrentIcon && <CurrentIcon size={16} />}
+              {title}
+            </strong>
           </div>
           {props.headerActions}
         </header>

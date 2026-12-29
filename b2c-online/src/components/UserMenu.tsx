@@ -1,4 +1,10 @@
-import { Check, Languages, LogOut, UserRound } from "lucide-react";
+import {
+  Check,
+  ChevronsUpDown,
+  Languages,
+  LogOut,
+  UserRound,
+} from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { useI18n, languages } from "../i18n";
 import { Button } from "./ui/button.js";
@@ -30,6 +36,11 @@ export function UserMenu({
               <strong title={user}>{user}</strong>
               <small>{role}</small>
             </span>
+            <ChevronsUpDown
+              size={15}
+              className="ml-auto shrink-0 text-muted-foreground"
+              aria-hidden
+            />
           </button>
         ) : (
           <Button

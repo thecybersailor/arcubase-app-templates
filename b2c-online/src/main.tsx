@@ -1,3 +1,4 @@
+import { usePendingAction, WorkspaceSkeleton } from "./feedback";
 import { UserMenu } from "./components/UserMenu.js";
 import { Card } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -81,8 +82,9 @@ function Live({
   leave: () => void;
   auth: ServiceClient;
 }) {
+  const { t } = useI18n();
   const data = useQuery(api.admin.snapshot, {});
-  if (!data) return <Message>Checking staff access…</Message>;
+  if (!data) return <WorkspaceSkeleton label={t("Checking staff access…")} />;
   if (
     location.pathname === "/mcp-connect" &&
     new URLSearchParams(location.search).has("request")
@@ -116,21 +118,29 @@ function Gate({
   client: ArcubaseReactClient;
   auth: ServiceClient;
 }) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const { isLoading, isAuthenticated } = useArcubaseAuth();
-  const [busy, setBusy] = useState(false);
+  const { busy, begin, finish } = usePendingAction();
   const [error, setError] = useState(false);
   async function leave() {
-    setBusy(true);
+    if (!begin()) return;
     try {
       await auth.signOut();
     } catch {
       setError(true);
     } finally {
-      setBusy(false);
+      finish();
     }
   }
-  if (isLoading || busy) return <Message>Checking session…</Message>;
+  if (busy)
+    return (
+      <Message>
+        <Button disabled aria-busy="true">
+          {t("Sign out")}
+        </Button>
+      </Message>
+    );
+  if (isLoading) return <WorkspaceSkeleton label={t("Checking session…")} />;
   if (error && isAuthenticated)
     return (
       <Message>
@@ -194,12 +204,13 @@ async function demo(method: string, args: unknown) {
   return result.value;
 }
 function Demo() {
-  const { errorText } = useI18n();
+  const { t, errorText } = useI18n();
   const [data, setData] = useState<Snapshot>();
   const [error, setError] = useState("");
   async function load() {
     try {
       setData(await demo("admin.snapshot", {}));
+      setError("");
     } catch (e) {
       setError(String(e));
     }
@@ -207,7 +218,7 @@ function Demo() {
   useEffect(() => {
     void load();
   }, []);
-  if (error)
+  if (error && !data)
     return (
       <Message>
         <Alert variant="destructive" className="mb-3">
@@ -218,22 +229,38 @@ function Demo() {
         </Button>
       </Message>
     );
-  if (!data) return <Message>Opening local demo…</Message>;
+  if (!data) return <WorkspaceSkeleton label={t("Opening local demo…")} />;
   return (
-    <Workspace
-      data={data}
-      query={(ref, args) => demo(getFunctionName(ref).replace(":", "."), args)}
-      action={async (ref, args) => {
-        const result = await demo(getFunctionName(ref).replace(":", "."), args);
-        await load();
-        return result;
-      }}
-      run={async (ref, args) => {
-        const result = await demo(getFunctionName(ref).replace(":", "."), args);
-        await load();
-        return result;
-      }}
-    />
+    <>
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{errorText(error)}</AlertDescription>
+          <Button onClick={() => location.reload()}>{t("Retry")}</Button>
+        </Alert>
+      )}
+      <Workspace
+        data={data}
+        query={(ref, args) =>
+          demo(getFunctionName(ref).replace(":", "."), args)
+        }
+        action={async (ref, args) => {
+          const result = await demo(
+            getFunctionName(ref).replace(":", "."),
+            args,
+          );
+          await load();
+          return result;
+        }}
+        run={async (ref, args) => {
+          const result = await demo(
+            getFunctionName(ref).replace(":", "."),
+            args,
+          );
+          await load();
+          return result;
+        }}
+      />
+    </>
   );
 }
 

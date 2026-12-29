@@ -1,3 +1,4 @@
+import { usePendingAction, LoadingRows } from "./feedback";
 import { useEffect, useState, type FormEvent } from "react";
 import type { FunctionResult } from "arcubase/server";
 import type { api } from "../arcubase/_generated/api";
@@ -12,10 +13,10 @@ type Props = { call: (method: string, args: any) => Promise<any>; zh: boolean };
 export function Benefits({ call, zh }: Props) {
   const t = (en: string, cn: string) => (zh ? cn : en);
   const [view, setView] = useState<Settings>();
-  const [busy, setBusy] = useState(false);
+  const { busy, pending, begin, finish } = usePendingAction();
   const [error, setError] = useState(false);
   const [message, setMessage] = useState("");
-  const [version, reload] = useState(0);
+
   const [count, setCount] = useState(1);
   const [kind, setKind] = useState("fixed");
   useEffect(() => {
@@ -34,7 +35,12 @@ export function Benefits({ call, zh }: Props) {
     return () => {
       active = false;
     };
-  }, [version, call]);
+  }, [call]);
+  async function reload() {
+    const data = await call("benefits:settings", {});
+    setView(data);
+    setCount(data.program?.tiers.length ?? 1);
+  }
   async function submit(
     e: FormEvent<HTMLFormElement>,
     method: "configure" | "publish" | "issue",
@@ -43,7 +49,7 @@ export function Benefits({ call, zh }: Props) {
     const form = e.currentTarget;
     const data = new FormData(form);
     const read = (name: string) => String(data.get(name) ?? "").trim();
-    setBusy(true);
+    if (!begin(method)) return;
     setMessage("");
     setError(false);
     try {
@@ -87,11 +93,11 @@ export function Benefits({ call, zh }: Props) {
             ? t("Offer published.", "优惠已发布。")
             : t("Settings saved.", "设置已保存。"),
       );
-      reload((x) => x + 1);
+      await reload();
     } catch {
       setError(true);
     } finally {
-      setBusy(false);
+      finish();
     }
   }
   const notice = error ? (
@@ -102,9 +108,18 @@ export function Benefits({ call, zh }: Props) {
       )}{" "}
       <Button
         variant="link"
-        onClick={() => {
-          setError(false);
-          reload((x) => x + 1);
+        aria-busy={pending === "retry"}
+        disabled={busy}
+        onClick={async () => {
+          if (!begin("retry")) return;
+          try {
+            await reload();
+            setError(false);
+          } catch {
+            setError(true);
+          } finally {
+            finish();
+          }
         }}
       >
         {t("Refresh", "刷新")}
@@ -113,7 +128,7 @@ export function Benefits({ call, zh }: Props) {
   ) : (
     message && <p role="status">{message}</p>
   );
-  if (!view) return notice || <p>{t("Loading…", "加载中…")}</p>;
+  if (!view) return notice || <LoadingRows />;
   const { program, currency, standardMinor, campaigns, customers } = view;
   const assigned = campaigns.filter(
     (d) =>
@@ -248,7 +263,11 @@ export function Benefits({ call, zh }: Props) {
                   {t("Remove last tier", "移除末级")}
                 </Button>
               )}
-              <Button type="submit">
+              <Button
+                type="submit"
+                disabled={busy}
+                aria-busy={pending === "configure"}
+              >
                 {program
                   ? t("Save settings", "保存设置")
                   : t("Enable membership", "开启会员权益")}
@@ -348,7 +367,12 @@ export function Benefits({ call, zh }: Props) {
                     <Input name="expiresAt" type="datetime-local" />
                   </label>
                 </div>
-                <Button type="submit" className="justify-self-start">
+                <Button
+                  type="submit"
+                  disabled={busy}
+                  aria-busy={pending === "publish"}
+                  className="justify-self-start"
+                >
                   {t("Publish offer", "发布优惠")}
                 </Button>
               </fieldset>
@@ -385,7 +409,13 @@ export function Benefits({ call, zh }: Props) {
                       ))}
                     </NativeSelect>
                   </label>
-                  <Button type="submit">{t("Issue coupon", "确认发放")}</Button>
+                  <Button
+                    type="submit"
+                    disabled={busy}
+                    aria-busy={pending === "issue"}
+                  >
+                    {t("Issue coupon", "确认发放")}
+                  </Button>
                 </fieldset>
               </form>
             </Card>

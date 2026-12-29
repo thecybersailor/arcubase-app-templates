@@ -1,3 +1,4 @@
+import { Loading, AsyncForm, SubmitButton, AsyncButton } from "../components/feedback.js";
 import { useI18n } from "../i18n.js";
 import { PageHeader, Panel, Toolbar } from "../components/workspace-layout.js";
 import { NativeSelect } from "../components/ui/native-select.js";
@@ -56,7 +57,9 @@ export function PoolPage({
           <SearchField placeholder={t("搜索公海记录…")} value={q} onChange={setQ} />
         </Toolbar>
 
-        {list.length === 0 ? (
+        {items === undefined ? (
+          <Loading />
+        ) : list.length === 0 ? (
           <EmptyState title={t("公海暂无待领取记录")} />
         ) : (
           <Table>
@@ -87,7 +90,7 @@ export function PoolPage({
                   <TableCell className="text-right">
                     <div className="inline-flex gap-1.5">
                       {canClaim && (
-                        <Button
+                        <AsyncButton
                           size="sm"
                           onClick={async () => {
                             try {
@@ -100,7 +103,7 @@ export function PoolPage({
                         >
                           <Hand className="h-3.5 w-3.5" />
                           {t("领取")}
-                        </Button>
+                        </AsyncButton>
                       )}
                       {canAssign && (
                         <Button
@@ -129,7 +132,8 @@ export function PoolPage({
         onClose={() => setAssignLeadId(null)}
         title={t("分配公海记录")}
       >
-        <form
+        <AsyncForm
+          loading={!members}
           className="space-y-3 text-sm"
           onSubmit={async (e) => {
             e.preventDefault();
@@ -163,9 +167,9 @@ export function PoolPage({
             <Button type="button" variant="outline" onClick={() => setAssignLeadId(null)}>
               {t("取消")}
             </Button>
-            <Button type="submit">{t("确认分配")}</Button>
+            <SubmitButton>{t("确认分配")}</SubmitButton>
           </div>
-        </form>
+        </AsyncForm>
       </Modal>
     </>
   );

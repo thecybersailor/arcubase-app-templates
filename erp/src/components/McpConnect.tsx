@@ -1,6 +1,8 @@
 import { UserMenu } from "./UserMenu.js";
 import { useI18n } from "../i18n.js";
-import { useEffect, useState } from "react";
+import { LoadingRows } from "./LoadingRows.js";
+import { runExclusive } from "../lib/runExclusive.js";
+import { useEffect, useRef, useState } from "react";
 import type { ServiceClient } from "@arcubase-packages/auth-service-ts";
 import {
   Copy,
@@ -49,7 +51,21 @@ function Connection({
   const address = base + "/mcp";
   const [client, setClient] = useState<Client>();
   const [grants, setGrants] = useState<Grant[]>();
-  const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+  const [pending, setPending] = useState("");
+  const busy = !!pending;
+  const [redirecting, setRedirecting] = useState("");
+  function run(key: string, action: () => Promise<void>) {
+    return runExclusive(lock, async () => {
+      setPending(key);
+      setError("");
+      try {
+        await action();
+      } finally {
+        setPending("");
+      }
+    });
+  }
   const [error, setError] = useState("");
   const [manage, setManage] = useState(false);
   const [copied, setCopied] = useState("");
@@ -75,6 +91,8 @@ function Connection({
   useEffect(() => {
     if (request === null && !manage) return;
     let active = true;
+    setError("");
+    if (request === null) setGrants(undefined);
     const load =
       request === null
         ? post({ action: "list" }).then(
@@ -97,8 +115,8 @@ function Connection({
   }, [request, userId, authClient, manage]);
 
   async function decide(action: "approve" | "deny") {
-    if (!client || request === null || busy) return;
-    setBusy(true);
+    if (!client || request === null || redirecting) return;
+
     try {
       const { redirectUri } = await post({ action, request });
       const expected = new URL(client.redirectUri);
@@ -117,27 +135,24 @@ function Connection({
       )
         throw new Error("Invalid callback");
       location.replace(target.href);
+      setRedirecting(action);
     } catch {
       setError("无法完成授权操作，请从 MCP 客户端重新连接。");
-      setClient(undefined);
     }
   }
 
   async function revoke(id: string) {
-    setBusy(true);
     setError("");
     try {
       await post({ action: "revoke", id });
       setGrants((items) => items?.filter((item) => item.id !== id));
     } catch {
       setError("无法撤销授权，请刷新页面重试。");
-    } finally {
-      setBusy(false);
     }
   }
 
   async function copy(name: string, config: string) {
-    setError("");
+    setCopied("");
     try {
       await navigator.clipboard.writeText(config);
       setCopied(name);
@@ -172,12 +187,10 @@ function Connection({
             </p>
           )}
           {!client && !error && (
-            <p role="status" className="text-center">
-              {t("正在核验授权请求…")}
-            </p>
+            <LoadingRows detail label={t("正在核验授权请求…")} />
           )}
           {client && (
-            <Panel className="p-5 sm:p-7">
+            <Panel className="p-4 sm:p-6">
               <div className="flex items-center gap-4">
                 <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-violet-50 text-violet-600">
                   <Bot size={24} />
@@ -238,21 +251,23 @@ function Connection({
                   <ShieldCheck size={16} />
                   {t("权限随你的岗位和数据范围变化")}
                 </div>
-                <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:justify-end">
+                <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:justify-end max-sm:[&>button]:px-1 max-sm:[&>button]:gap-1 max-sm:[&>button]:whitespace-normal max-sm:[&>button]:h-auto max-sm:[&>button]:min-h-10">
                   <Button
                     data-testid="mcp-deny"
+                    loading={(pending || redirecting) === "deny"}
                     className="rounded-full"
-                    disabled={busy}
+                    disabled={busy || !!redirecting}
                     variant="outline"
-                    onClick={() => decide("deny")}
+                    onClick={() => run("deny", () => decide("deny"))}
                   >
                     {t("拒绝访问")}
                   </Button>
                   <Button
                     data-testid="mcp-approve"
+                    loading={(pending || redirecting) === "approve"}
                     className="rounded-full bg-neutral-900 text-white hover:bg-neutral-800"
-                    disabled={busy}
-                    onClick={() => decide("approve")}
+                    disabled={busy || !!redirecting}
+                    onClick={() => run("approve", () => decide("approve"))}
                   >
                     {t("允许访问")}
                   </Button>
@@ -293,9 +308,11 @@ function Connection({
                 data-testid={"mcp-copy-" + name}
                 variant="outline"
                 size="sm"
-                onClick={() => copy(name, code)}
+                disabled={busy}
+                loading={pending === "copy:" + name}
+                onClick={() => run("copy:" + name, () => copy(name, code))}
               >
-                <Copy />
+                {pending !== "copy:" + name && <Copy />}
                 {t(copied === name ? "已复制" : "复制配置")}
               </Button>
             </div>
@@ -313,7 +330,7 @@ function Connection({
           <summary className="mb-3 cursor-pointer font-medium">
             {t("管理我的授权")}
           </summary>
-          {!grants && !error && <p role="status">{t("正在加载…")}</p>}
+          {!grants && !error && <LoadingRows label={t("正在加载…")} />}
           {grants && (
             <Panel className="divide-y px-5">
               <h2 className="py-4 font-semibold">{t("已授权的客户端")}</h2>
@@ -346,7 +363,10 @@ function Connection({
                     data-testid="mcp-revoke"
                     variant="outline"
                     disabled={busy}
-                    onClick={() => revoke(grant.id)}
+                    loading={pending === "revoke:" + grant.id}
+                    onClick={() =>
+                      run("revoke:" + grant.id, () => revoke(grant.id))
+                    }
                   >
                     {t("撤销授权")}
                   </Button>

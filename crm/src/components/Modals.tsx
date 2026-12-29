@@ -1,3 +1,4 @@
+import { AsyncForm, SubmitButton } from "./feedback.js";
 import { useI18n } from "../i18n.js";
 import { Input } from "./ui/input.js";
 import { NativeSelect } from "./ui/native-select.js";
@@ -40,7 +41,8 @@ export function CreateLeadModal({
       onClose={onClose}
       title={defaultType === "lead" ? t("新建线索") : t("新建商机")}
     >
-      <form
+      <AsyncForm
+        loading={!customers}
         className="space-y-3 text-sm"
         onSubmit={async (e) => {
           e.preventDefault();
@@ -166,9 +168,9 @@ export function CreateLeadModal({
           <Button type="button" variant="outline" onClick={onClose}>
             {t("取消")}
           </Button>
-          <Button type="submit">{t("确认创建")}</Button>
+          <SubmitButton>{t("确认创建")}</SubmitButton>
         </div>
-      </form>
+      </AsyncForm>
     </Modal>
   );
 }
@@ -191,7 +193,8 @@ export function ConvertLeadModal({
 
   return (
     <Modal open={Boolean(leadId)} onClose={onClose} title={t("线索转为商机")}>
-      <form
+      <AsyncForm
+        loading={!customers}
         className="space-y-3 text-sm"
         onSubmit={async (e) => {
           e.preventDefault();
@@ -251,9 +254,9 @@ export function ConvertLeadModal({
           <Button type="button" variant="outline" onClick={onClose}>
             {t("取消")}
           </Button>
-          <Button type="submit">{t("确认转化")}</Button>
+          <SubmitButton>{t("确认转化")}</SubmitButton>
         </div>
-      </form>
+      </AsyncForm>
     </Modal>
   );
 }
@@ -277,7 +280,8 @@ export function MarkLostModal({
 
   return (
     <Modal open={Boolean(leadId)} onClose={onClose} title={t("标记丢单")}>
-      <form
+      <AsyncForm
+        loading={!settings}
         className="space-y-3 text-sm"
         onSubmit={async (e) => {
           e.preventDefault();
@@ -327,11 +331,9 @@ export function MarkLostModal({
           <Button type="button" variant="outline" onClick={onClose}>
             {t("取消")}
           </Button>
-          <Button type="submit" variant="destructive">
-            {t("确认丢单")}
-          </Button>
+          <SubmitButton variant="destructive">{t("确认丢单")}</SubmitButton>
         </div>
-      </form>
+      </AsyncForm>
     </Modal>
   );
 }
@@ -369,7 +371,8 @@ export function TransferModal({
       title={target?.mode === "direct" ? t("直接转移负责人") : t("发起转移审批")}
     >
       {target && (
-        <form
+        <AsyncForm
+          loading={!members}
           className="space-y-3 text-sm"
           onSubmit={async (e) => {
             e.preventDefault();
@@ -444,11 +447,9 @@ export function TransferModal({
             <Button type="button" variant="outline" onClick={onClose}>
               {t("取消")}
             </Button>
-            <Button type="submit">
-              {target.mode === "direct" ? t("确认转移") : t("提交审批")}
-            </Button>
+            <SubmitButton>{target.mode === "direct" ? t("确认转移") : t("提交审批")}</SubmitButton>
           </div>
-        </form>
+        </AsyncForm>
       )}
     </Modal>
   );
@@ -474,7 +475,7 @@ export function CreateCustomerModal({
 
   return (
     <Modal open={open} onClose={onClose} title={t("新建客户")}>
-      <form
+      <AsyncForm
         className="space-y-3 text-sm"
         onSubmit={async (e) => {
           e.preventDefault();
@@ -563,9 +564,9 @@ export function CreateCustomerModal({
           <Button type="button" variant="outline" onClick={onClose}>
             {t("取消")}
           </Button>
-          <Button type="submit">{t("确认创建")}</Button>
+          <SubmitButton>{t("确认创建")}</SubmitButton>
         </div>
-      </form>
+      </AsyncForm>
     </Modal>
   );
 }

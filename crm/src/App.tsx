@@ -4,7 +4,9 @@ import type { CrmClients } from "./lib/clients.js";
 import { useCallback, useEffect, useState } from "react";
 import {
   BarChart3,
-  Building2,
+  ChartNoAxesCombined,
+  BriefcaseBusiness,
+  UsersRound,
   CalendarCheck,
   CheckSquare,
   type LucideIcon,
@@ -134,7 +136,11 @@ export function App({ clients }: { clients: CrmClients }) {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
-  const renderShell = (session: ActiveSession, onSignOut: () => Promise<void>) => {
+  const renderShell = (
+    session: ActiveSession,
+    onSignOut: () => Promise<void>,
+    signingOut: boolean,
+  ) => {
     const allNavItems: {
       key: RouteKey;
       label: string;
@@ -196,9 +202,13 @@ export function App({ clients }: { clients: CrmClients }) {
       },
     ];
     const groups = [
-      { label: t("销售管理"), routes: ["pipeline", "leads", "pool", "customers"] },
-      { label: t("团队协作"), routes: ["activities", "approvals"] },
-      { label: t("分析与管理"), routes: ["reports"] },
+      {
+        label: t("销售管理"),
+        icon: BriefcaseBusiness,
+        routes: ["pipeline", "leads", "pool", "customers"],
+      },
+      { label: t("团队协作"), icon: UsersRound, routes: ["activities", "approvals"] },
+      { label: t("分析与管理"), icon: ChartNoAxesCombined, routes: ["reports"] },
     ];
     if (route === "mcp-connect" && new URLSearchParams(location.search).has("request")) {
       return <McpConnect authClient={clients.authClient} member={session.member.name} />;
@@ -206,8 +216,9 @@ export function App({ clients }: { clients: CrmClients }) {
 
     const current = allNavItems.find((item) => item.key === route);
     const navigation = groups
-      .map(({ label, routes }) => ({
+      .map(({ label, routes, icon }) => ({
         label,
+        icon,
         items: allNavItems
           .filter((item) => item.visible && routes.includes(item.key))
           .map(({ key, label, icon }) => ({ href: `/${key}`, label, icon })),
@@ -231,7 +242,7 @@ export function App({ clients }: { clients: CrmClients }) {
         <AppShell
           brand="Arcubase CRM"
           subtitle={session.member.departmentName}
-          icon={Building2}
+          session={session}
           user={session.member.name}
           role={session.roles[0] ? roleLabel(session.roles[0], t) : t("成员")}
           groups={navigation}
@@ -247,6 +258,7 @@ export function App({ clients }: { clients: CrmClients }) {
             const next = allNavItems.find((item) => item.visible && `/${item.key}` === href);
             if (next) navigate(next.key);
           }}
+          logoutDisabled={signingOut}
           onLogout={() => void onSignOut()}
         >
           {route === "pipeline" && (

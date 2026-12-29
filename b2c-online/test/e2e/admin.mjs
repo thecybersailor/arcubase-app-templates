@@ -1,3 +1,4 @@
+import { checkFeedback } from "./feedback.mjs";
 import { checkLanguages } from "./locales.mjs";
 import { checkNavigation } from "./navigation.mjs";
 import { createServer } from "vite";
@@ -62,6 +63,7 @@ try {
       path: join(tmpdir(), "merchant-" + name + ".png"),
       fullPage: name !== "mobile",
     });
+  await checkFeedback(page, url);
   await page.goto(url);
   await page.getByText("Local demo", { exact: true }).waitFor();
   await page.getByRole("heading", { name: "Home" }).waitFor();

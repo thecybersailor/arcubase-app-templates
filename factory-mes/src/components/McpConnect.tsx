@@ -1,6 +1,8 @@
+import { LoadingRows } from "./loading";
+import { AsyncButton } from "./async-action";
 import { UserMenu } from "./UserMenu.js";
 import { useI18n } from "../i18n.js";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ServiceClient } from "@arcubase-packages/auth-service-ts";
 import {
   Copy,
@@ -49,7 +51,10 @@ function Connection({
   const address = base + "/mcp";
   const [client, setClient] = useState<Client>();
   const [grants, setGrants] = useState<Grant[]>();
-  const [busy, setBusy] = useState(false);
+  const deciding = useRef(false);
+  const [decision, setDecision] = useState<"approve" | "deny">();
+  const [attempt, retry] = useState(0);
+  const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
   const [manage, setManage] = useState(false);
   const [copied, setCopied] = useState("");
@@ -75,6 +80,8 @@ function Connection({
   useEffect(() => {
     if (request === null && !manage) return;
     let active = true;
+    setLoadError("");
+    if (request === null) setGrants(undefined);
     const load =
       request === null
         ? post({ action: "list" }).then(
@@ -85,7 +92,7 @@ function Connection({
           );
     load.catch(() => {
       if (active)
-        setError(
+        setLoadError(
           request === null
             ? "无法加载授权列表，请刷新页面重试。"
             : "无法核验授权请求，请从 MCP 客户端重新连接。",
@@ -94,11 +101,14 @@ function Connection({
     return () => {
       active = false;
     };
-  }, [request, userId, authClient, manage]);
+  }, [request, userId, authClient, manage, attempt]);
 
   async function decide(action: "approve" | "deny") {
-    if (!client || request === null || busy) return;
-    setBusy(true);
+    if (!client || request === null || deciding.current) return;
+    // Approve and deny consume the same request. Keep both locked until navigation.
+    deciding.current = true;
+    setDecision(action);
+
     try {
       const { redirectUri } = await post({ action, request });
       const expected = new URL(client.redirectUri);
@@ -118,21 +128,20 @@ function Connection({
         throw new Error("Invalid callback");
       location.replace(target.href);
     } catch {
-      setError("无法完成授权操作，请从 MCP 客户端重新连接。");
+      setLoadError("无法完成授权操作，请从 MCP 客户端重新连接。");
       setClient(undefined);
+      deciding.current = false;
+      setDecision(undefined);
     }
   }
 
   async function revoke(id: string) {
-    setBusy(true);
     setError("");
     try {
       await post({ action: "revoke", id });
       setGrants((items) => items?.filter((item) => item.id !== id));
     } catch {
       setError("无法撤销授权，请刷新页面重试。");
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -146,6 +155,22 @@ function Connection({
     }
   }
 
+  const retryLoad = loadError && (
+    <div className="grid justify-items-center gap-3">
+      <p role="alert" className="text-destructive">
+        {t(loadError)}
+      </p>
+      <Button
+        variant="outline"
+        onClick={() => {
+          setLoadError("");
+          retry((n) => n + 1);
+        }}
+      >
+        {t("重试")}
+      </Button>
+    </div>
+  );
   const user = authClient.getSession()?.user;
   if (request !== null) {
     return (
@@ -166,15 +191,9 @@ function Connection({
               {user?.username || user?.email || userId}
             </p>
           </div>
-          {error && (
-            <p role="alert" className="text-center text-destructive">
-              {t(error)}
-            </p>
-          )}
-          {!client && !error && (
-            <p role="status" className="text-center">
-              {t("正在核验授权请求…")}
-            </p>
+          {retryLoad}
+          {!client && !loadError && (
+            <LoadingRows label={t("正在核验授权请求…")} />
           )}
           {client && (
             <Panel className="p-5 sm:p-7">
@@ -243,8 +262,9 @@ function Connection({
                   <Button
                     data-testid="mcp-deny"
                     className="rounded-full"
-                    disabled={busy}
+                    disabled={!!decision}
                     variant="outline"
+                    loading={decision === "deny"}
                     onClick={() => decide("deny")}
                   >
                     {t("拒绝访问")}
@@ -252,7 +272,8 @@ function Connection({
                   <Button
                     data-testid="mcp-approve"
                     className="rounded-full bg-neutral-900 text-white hover:bg-neutral-800"
-                    disabled={busy}
+                    disabled={!!decision}
+                    loading={decision === "approve"}
                     onClick={() => decide("approve")}
                   >
                     {t("允许访问")}
@@ -290,7 +311,7 @@ function Connection({
               <h2 className="text-base font-semibold">
                 {t("{name} 配置", { name })}
               </h2>
-              <Button
+              <AsyncButton
                 data-testid={"mcp-copy-" + name}
                 variant="outline"
                 size="sm"
@@ -298,7 +319,7 @@ function Connection({
               >
                 <Copy />
                 {t(copied === name ? "已复制" : "复制配置")}
-              </Button>
+              </AsyncButton>
             </div>
             <pre className="overflow-x-auto rounded-xl bg-zinc-950 p-4 text-[13px] leading-6 text-sky-200 sm:p-5">
               <code>{code}</code>
@@ -314,9 +335,12 @@ function Connection({
           <summary className="mb-3 cursor-pointer font-medium">
             {t("管理我的授权")}
           </summary>
-          {!grants && !error && <p role="status">{t("正在加载…")}</p>}
+          {retryLoad}
+          {manage && !grants && !loadError && (
+            <LoadingRows label={t("正在加载…")} />
+          )}
           {grants && (
-            <Panel className="divide-y px-5">
+            <Panel className="divide-y">
               <h2 className="py-4 font-semibold">{t("已授权的客户端")}</h2>
               {!grants.length && (
                 <p className="py-5 text-muted-foreground">
@@ -343,14 +367,13 @@ function Connection({
                         : new Date(grant.lastUsedAt).toLocaleString(locale)}
                     </p>
                   </div>
-                  <Button
+                  <AsyncButton
                     data-testid="mcp-revoke"
                     variant="outline"
-                    disabled={busy}
                     onClick={() => revoke(grant.id)}
                   >
                     {t("撤销授权")}
-                  </Button>
+                  </AsyncButton>
                 </div>
               ))}
             </Panel>

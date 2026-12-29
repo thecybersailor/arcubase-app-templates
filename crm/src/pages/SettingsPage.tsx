@@ -1,3 +1,4 @@
+import { Loading, AsyncForm, SubmitButton, AsyncButton } from "../components/feedback.js";
 import { useI18n } from "../i18n.js";
 import { PageHeader, Panel } from "../components/workspace-layout.js";
 import { Input } from "../components/ui/input.js";
@@ -45,6 +46,7 @@ export function SettingsPage({
         description={t("按权限查看销售阶段和组织架构，管理丢单原因、线索开关和 CRM 角色分配")}
       />
 
+      {canConfig && !settings && <Loading variant="form" />}
       {canConfig && settings && (
         <Panel className="space-y-4 p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -54,7 +56,7 @@ export function SettingsPage({
                 {t("关闭后将隐藏线索入口并禁止新建线索，直接从商机开始跟进")}
               </p>
             </div>
-            <Button
+            <AsyncButton
               variant={settings.useLeads ? "default" : "outline"}
               size="sm"
               onClick={async () => {
@@ -67,7 +69,7 @@ export function SettingsPage({
               }}
             >
               {settings.useLeads ? t("已开启（点击关闭）") : t("已关闭（点击开启）")}
-            </Button>
+            </AsyncButton>
           </div>
 
           <div className="border-t border-stone-100 pt-4">
@@ -87,7 +89,8 @@ export function SettingsPage({
             <h3 className="mb-2 text-xs font-semibold text-stone-700">{t("丢单原因")}</h3>
             <div className="mb-3 flex flex-wrap gap-2">
               {settings.lostReasons.map((r) => (
-                <button
+                <AsyncButton
+                  plain
                   key={r._id}
                   type="button"
                   onClick={async () => {
@@ -109,10 +112,10 @@ export function SettingsPage({
                   }`}
                 >
                   {r.name}
-                </button>
+                </AsyncButton>
               ))}
             </div>
-            <form
+            <AsyncForm
               className="flex max-w-sm gap-2"
               onSubmit={async (e) => {
                 e.preventDefault();
@@ -132,14 +135,15 @@ export function SettingsPage({
                 value={newReason}
                 onChange={(e) => setNewReason(e.target.value)}
               />
-              <Button type="submit" variant="outline" size="sm">
+              <SubmitButton variant="outline" size="sm">
                 {t("添加")}
-              </Button>
-            </form>
+              </SubmitButton>
+            </AsyncForm>
           </div>
         </Panel>
       )}
 
+      {canOrg && !orgTree && <Loading variant="rows" />}
       {canOrg && orgTree && (
         <Panel className="p-5">
           <h2 className="mb-3 text-sm font-semibold text-stone-900">{t("组织架构（只读视图）")}</h2>
@@ -184,10 +188,11 @@ export function SettingsPage({
         </Panel>
       )}
 
+      {canRole && canOrg && !roles && <Loading variant="form" />}
       {canRole && roles && orgTree && (
         <Panel className="space-y-4 p-5">
           <h2 className="text-sm font-semibold text-stone-900">{t("角色分配")}</h2>
-          <form
+          <AsyncForm
             className="flex flex-wrap gap-2"
             onSubmit={async (e) => {
               e.preventDefault();
@@ -231,10 +236,8 @@ export function SettingsPage({
                 </option>
               ))}
             </NativeSelect>
-            <Button type="submit" size="sm">
-              {t("授予角色")}
-            </Button>
-          </form>
+            <SubmitButton size="sm">{t("授予角色")}</SubmitButton>
+          </AsyncForm>
 
           <div className="space-y-3">
             {roles.map((r) => (
@@ -257,7 +260,8 @@ export function SettingsPage({
                       className="inline-flex items-center gap-1 rounded-md border border-stone-200 bg-white px-2 py-0.5"
                     >
                       {m.name}
-                      <button
+                      <AsyncButton
+                        plain
                         type="button"
                         className="text-stone-400 hover:text-rose-600 cursor-pointer"
                         title={t("撤销角色")}
@@ -279,7 +283,7 @@ export function SettingsPage({
                         }}
                       >
                         ×
-                      </button>
+                      </AsyncButton>
                     </span>
                   ))}
                 </div>
@@ -289,6 +293,7 @@ export function SettingsPage({
         </Panel>
       )}
 
+      {canRole && !auditLogs && <Loading variant="rows" />}
       {canRole && auditLogs && (
         <Panel className="p-5">
           <h2 className="mb-3 text-sm font-semibold text-stone-900">{t("审计日志")}</h2>

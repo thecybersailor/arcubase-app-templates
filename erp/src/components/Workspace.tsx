@@ -18,7 +18,9 @@ import {
   ShoppingCart,
   ReceiptText,
   Layers3,
+  ClipboardList,
   ShieldAlert,
+  LoaderCircle,
 } from "lucide-react";
 import type { AppProps } from "../App.js";
 import { NativeSelect } from "./ui/native-select.js";
@@ -93,11 +95,15 @@ const pages = {
   ledger: Ledger,
   products: Products,
 };
-const groups: Record<string, Page[]> = {
-  订单管理: ["sales", "purchase"],
-  仓库管理: ["operations", "stock", "counts", "ledger"],
-  基础资料: ["products"],
-};
+const groups: { label: string; icon: typeof Layers3; pages: Page[] }[] = [
+  { label: "订单管理", icon: ClipboardList, pages: ["sales", "purchase"] },
+  {
+    label: "仓库管理",
+    icon: Warehouse,
+    pages: ["operations", "stock", "counts", "ledger"],
+  },
+  { label: "基础资料", icon: Layers3, pages: ["products"] },
+];
 
 const address = () => location.pathname + location.search + location.hash;
 
@@ -206,6 +212,7 @@ export function Workspace({ session, onSignOut, authClient }: AppProps) {
     return () => window.removeEventListener("popstate", back);
   }, [home, path, request.busy, id, creating]);
   async function leave() {
+    setSignOutError(false);
     setLeaving(true);
     try {
       await onSignOut();
@@ -219,8 +226,9 @@ export function Workspace({ session, onSignOut, authClient }: AppProps) {
     return <McpConnect authClient={authClient} member={session.member.name} />;
   }
 
-  const navigation = Object.entries(groups)
-    .map(([label, pages]) => ({
+  const navigation = groups
+    .map(({ label, icon, pages }) => ({
+      icon,
       label: t(label),
       items: pages.filter(allowed).map((key) => ({
         label: t(titles[key]),
@@ -233,7 +241,6 @@ export function Workspace({ session, onSignOut, authClient }: AppProps) {
     <AppShell
       brand={session.company}
       subtitle={t("进销存管理")}
-      icon={Layers3}
       user={session.member.name}
       role={session.roles
         .map((r: string) => roles[r])
@@ -260,6 +267,12 @@ export function Workspace({ session, onSignOut, authClient }: AppProps) {
       onLogout={leave}
       logoutDisabled={leaving}
     >
+      {leaving && (
+        <div role="status" className="flex gap-2 items-center">
+          <LoaderCircle className="size-4 animate-spin" />
+          {t("正在退出登录…")}
+        </div>
+      )}
       {signOutError && <div role="alert">{t("退出失败，请重试。")}</div>}
       {mcp ? (
         <McpConnect authClient={authClient} member={session.member.name} />
