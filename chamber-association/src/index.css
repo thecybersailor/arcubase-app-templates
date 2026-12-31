@@ -1,0 +1,44 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@source "../node_modules/@arcubase-packages/auth-react/dist";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme {
+  --color-background: #fff;
+  --color-foreground: #1c1917;
+  --color-primary: #161514;
+  --color-primary-foreground: #fff;
+  --color-muted: #f6f7f9;
+  --color-muted-foreground: #656871;
+  --color-border: #e6e7eb;
+  --color-input: #dedfe4;
+  --color-accent: #f6f7f9;
+  --color-accent-foreground: #1c1917;
+  --color-secondary: #f6f7f9;
+  --color-secondary-foreground: #57534e;
+  --color-destructive: #be123c;
+  --color-ring: #7054e8;
+  --radius-xl: 14px;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-muted text-foreground text-sm antialiased;
+    color-scheme: light;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+
+  button:not(:disabled), select {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline-color: var(--color-ring);
+  }
+}

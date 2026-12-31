@@ -1,0 +1,52 @@
+{
+  "name": "@arcubase-templates/chamber-association",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Arcubase chamber and association member service platform template with real-name members, supply and demand matching, networking, help requests, activities, and points.",
+  "scripts": {
+    "dev": "vite",
+    "dev:backend": "arcubase dev",
+    "codegen": "arcubase codegen",
+    "build:backend": "arcubase build",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.backend.json --noEmit",
+    "test": "tsc -p tsconfig.backend.json --outDir .test-dist && node --test test/clients.test.mjs .test-dist/test/*.test.js",
+    "test:browser": "node test/e2e/browser.mjs"
+  },
+  "dependencies": {
+    "@arcubase-packages/auth-react": "latest",
+    "@arcubase-packages/auth-service-ts": "latest",
+    "@arcubase-packages/credits": "latest",
+    "@arcubase-packages/inbox": "latest",
+    "@arcubase-packages/organization": "latest",
+    "@arcubase-packages/permissions": "latest",
+    "@arcubase-packages/tags": "latest",
+    "@arcubase-packages/workflow": "latest",
+    "arcubase": "0.1.28",
+    "class-variance-authority": "0.7.1",
+    "cn": "0.4.0",
+    "lucide-react": "^1.84.0",
+    "radix-ui": "1.10.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "tw-animate-css": "1.5.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^4.5.0",
+    "playwright": "^1.66.0",
+    "tailwindcss": "^4.1.0",
+    "typescript": "~5.9.3",
+    "vite": "^6.3.0"
+  },
+  "allowScripts": {
+    "isolated-vm@6.2.0": true,
+    "esbuild@0.28.2": true,
+    "esbuild@0.25.12": true
+  }
+}
